@@ -13,10 +13,10 @@ from .noise import PerlinNoise
 
 CHUNK = 16
 MACRO = 8
-WORLD_WIDTH = 1024
-WORLD_DEPTH = 256
-WORLD_HEIGHT = 80
-SEA_LEVEL = 29
+WORLD_WIDTH = 1536
+WORLD_DEPTH = 384
+WORLD_HEIGHT = 96
+SEA_LEVEL = 34
 
 # Surface biomes.  The climate fields are low-frequency, so they are sampled
 # on a coarse lattice and stamped into the per-column map; the block edges are
@@ -466,16 +466,10 @@ class World:
         self.timings["structures"] = time.perf_counter() - mark
         mark = time.perf_counter()
 
-        # 6. Split the dense mirror into conventional chunks and build the
-        #    coarse occupancy pyramid used to skip empty air in the DDA.
-        self._build_chunks()
-        self.timings["chunks"] = time.perf_counter() - mark
-        mark = time.perf_counter()
+        # 6. Build the coarse occupancy and sky-top pyramids used to skip
+        #    empty air in the DDA.  Chunks are built on demand by chunk_at().
         self._build_macro()
         self.timings["macro"] = time.perf_counter() - mark
-        mark = time.perf_counter()
-        self._build_macro_top()
-        self.timings["macro_top"] = time.perf_counter() - mark
         mark = time.perf_counter()
         self.spawn = self._choose_spawn()
         self.timings["spawn"] = time.perf_counter() - mark
@@ -687,37 +681,51 @@ class World:
         if self.in_bounds(x, y, z) and self.get_block(x, y, z) == blocks.AIR:
             self.set_block(x, y, z, block)
 
-    def _build_chunks(self) -> None:
+    def chunk_at(self, cx: int, cy: int, cz: int) -> bytearray:
+        """Build one 16^3 chunk on demand (chunks are for inspection only)."""
         cs = CHUNK
-        chunks: dict[tuple[int, int, int], bytearray] = {}
         w, d, h = self.width, self.depth, self.height
         grid = self.grid
-        for cy in range(0, h, cs):
-            for cz in range(0, d, cs):
-                for cx in range(0, w, cs):
-                    chunk = bytearray(cs * cs * cs)
-                    ci = 0
-                    for ly in range(cs):
-                        y = cy + ly
-                        for lz in range(cs):
-                            z = cz + lz
-                            if y >= h or z >= d:
-                                ci += cs
-                                continue
-                            base = cx + w * (z + d * y)
-                            take = min(cs, w - cx)
-                            chunk[ci:ci + take] = grid[base:base + take]
-                            ci += cs
-                    chunks[(cx // cs, cy // cs, cz // cs)] = chunk
+        chunk = bytearray(cs * cs * cs)
+        ci = 0
+        for ly in range(cs):
+            y = cy * cs + ly
+            for lz in range(cs):
+                z = cz * cs + lz
+                if y >= h or z >= d:
+                    ci += cs
+                    continue
+                base = cx * cs + w * (z + d * y)
+                take = min(cs, w - cx * cs)
+                if take > 0:
+                    chunk[ci:ci + take] = grid[base:base + take]
+                ci += cs
+        return chunk
+
+    def _build_chunks(self) -> None:
+        """Build every chunk.  Not used by the renderer or the main path."""
+        cs = CHUNK
+        chunks: dict[tuple[int, int, int], bytearray] = {}
+        for cy in range(0, self.height, cs):
+            for cz in range(0, self.depth, cs):
+                for cx in range(0, self.width, cs):
+                    chunks[(cx // cs, cy // cs, cz // cs)] = self.chunk_at(
+                        cx // cs, cy // cs, cz // cs)
         self.chunks = chunks
 
     def _build_macro(self) -> None:
-        """Mark macro regions that contain any non-air voxel."""
+        """Mark occupied 8^3 cells and record the highest solid row per column.
+
+        Both maps come from the same top-down scan, so startup pays for one
+        pass instead of two.  Row tests run on byte slices so the inner loop
+        stays in C rather than walking every voxel in Python.
+        """
         ms = MACRO
         mw = (self.width + ms - 1) // ms
         md = (self.depth + ms - 1) // ms
         mh = (self.height + ms - 1) // ms
         macro = bytearray(mw * md * mh)
+        top = bytearray(mw * md)
         grid = self.grid
         w, d, h = self.width, self.depth, self.height
         for my in range(mh):
@@ -729,62 +737,26 @@ class World:
                 for mx in range(mw):
                     x0 = mx * ms
                     x1 = min(x0 + ms, w)
+                    take = x1 - x0
                     found = 0
-                    for y in range(y0, y1):
-                        base = x0 + w * (z0 + d * y)
+                    highest = 0
+                    for y in range(y1 - 1, y0 - 1, -1):
+                        row_hit = False
                         for z in range(z0, z1):
-                            off = base + w * (z - z0)
-                            for x in range(x0, x1):
-                                if grid[off + (x - x0)]:
-                                    found = 1
-                                    break
-                            if found:
+                            base = x0 + w * (z + d * y)
+                            if any(grid[base:base + take]):
+                                row_hit = True
                                 break
-                        if found:
+                        if row_hit:
+                            found = 1
+                            highest = y
                             break
-                    macro[mx + mw * (mz + md * my)] = found
+                    idx = mx + mw * (mz + md * my)
+                    macro[idx] = found
+                    if highest > top[mx + mw * mz]:
+                        top[mx + mw * mz] = highest
         self.macro = macro
         self.macro_dims = (mw, md, mh)
-
-    def _build_macro_top(self) -> None:
-        """Highest solid y in each 8x8 macro column.
-
-        The renderer uses this conservative 2.5-D map for a fast sky test.
-        """
-        ms = self.macro_size
-        mw, md, mh = self.macro_dims
-        top = bytearray(mw * md)
-        grid = self.grid
-        w, d, h = self.width, self.depth, self.height
-        macro = self.macro
-        for mz in range(md):
-            z0 = mz * ms
-            z1 = min(z0 + ms, d)
-            for mx in range(mw):
-                x0 = mx * ms
-                x1 = min(x0 + ms, w)
-                highest = 0
-                for my in range(mh - 1, -1, -1):
-                    if not macro[mx + mw * (mz + md * my)]:
-                        continue
-                    y0 = my * ms
-                    y1 = min(y0 + ms, h)
-                    found = False
-                    for y in range(y1 - 1, y0 - 1, -1):
-                        base = x0 + w * (z0 + d * y)
-                        for z in range(z0, z1):
-                            off = base + w * (z - z0)
-                            for x in range(x0, x1):
-                                if grid[off + (x - x0)]:
-                                    highest = y
-                                    found = True
-                                    break
-                            if found:
-                                break
-                        if found:
-                            break
-                    break
-                top[mx + mw * mz] = highest
         self.macro_top = top
 
     def _choose_spawn(self) -> tuple[float, float, float, float, float]:

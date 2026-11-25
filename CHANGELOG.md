@@ -8,6 +8,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 
 ### Added
 
+- Expanded the default world to 1536 × 384 × 96 voxels (56 million cells),
+  keeping the same procedural terrain, biomes and cave density so the larger
+  map feels like more of the same world rather than a new one.
 - Four surface biomes — plains, forest, savanna and desert — driven by a
   low-frequency heat/moisture map. Biomes tint the grass and control tree and
   cactus density.
@@ -22,6 +25,10 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 
 ### Changed
 
+- Macro occupancy and the sky-top map are built in one top-down pass using
+  byte-slice row tests; 16³ chunks are no longer built at startup (they are
+  available on demand through `World.chunk_at`). The 56M-voxel default world
+  generates in about 2.2 s.
 - World generation is roughly twice as fast: noise evaluation reuses one floor
   per axis, inline fade polynomial and a gradient coefficient table; terrain
   columns are written with strided slice copies; height-field columns and cave

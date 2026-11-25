@@ -25,16 +25,16 @@ A procedural mc-like world - hills, lakes, caves, forests and snow - raycast int
 
 ## What is this?
 
-ASCIICRAFT is a small digital-art experiment: a 1024 × 256 × 80 voxel world
-(21 million cells) rendered entirely as text. Every character cell fires one ray
+ASCIICRAFT is a small digital-art experiment: a 1536 × 384 × 96 voxel world
+(56 million cells) rendered entirely as text. Every character cell fires one ray
 into the terrain; the surface colour is reduced to a glyph and a foreground
 colour, then streamed to your terminal.
 
 The result is a world you can fly through in real time, made of nothing but
 printable characters and ANSI colour codes.
 
-- **21 million voxels** generated from a single seed
-- **About five minutes** to walk across at walking speed
+- **56 million voxels** generated from a single seed
+- **About eight minutes** to walk across at walking speed
 - Hills, lakes, beaches, caves, forests and snow-capped ridges, split into
   plains, forest, savanna and desert biomes
 - Cabins and ruins to find, with cacti in the dunes
@@ -243,7 +243,7 @@ selects a biome that tints the grass and controls tree and cactus density.
 Cabins and ruins are levelled onto flat dry ground, cave air gets dripstone and
 ore. A dense `bytearray` holds the
 voxels, an 8³ occupancy array lets the tracer skip empty air, and 16³ chunks are
-kept for inspection.
+built on demand for inspection.
 
 **Tracing.** Each cell gets a ray from an orthonormal camera basis. A coarse DDA
 walks 8³ macro cells until it finds an occupied one, then an exact voxel DDA
