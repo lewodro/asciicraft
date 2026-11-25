@@ -37,7 +37,8 @@ printable characters and ANSI colour codes.
 - **About eight minutes** to walk across at walking speed
 - Hills, lakes, beaches, caves, forests and snow-capped ridges, split into
   plains, forest, savanna and desert biomes
-- Cabins and ruins to find, with cacti in the dunes
+- Cabins and ruins to find, with cacti in the dunes, and grassy sky islands
+  floating above the landscape
 - Truecolor ASCII with directional face lighting, ambient occlusion, procedural
   grain, animated water and distance fog
 - Terminal build in **pure Python** (standard library only) and a matching

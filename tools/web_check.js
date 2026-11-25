@@ -59,6 +59,7 @@ print(JSON.stringify({
   biomeHash: biomeHash,
   biomeLen: world.biomes.length,
   structureCount: world.structures.length,
+  skyIslands: world.skyIslands,
   charKinds: Object.keys(counts).length,
   topChars: Object.keys(counts).sort(function (a, b) {
     return counts[b] - counts[a];

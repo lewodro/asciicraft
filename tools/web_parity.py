@@ -102,6 +102,8 @@ def main() -> int:
         world_failures.append("biome map length differs")
     if js["structureCount"] != len(world.structures):
         world_failures.append("structure count differs")
+    if [list(v) for v in js["skyIslands"]] != [list(v) for v in world.sky_islands]:
+        world_failures.append("sky islands differ")
     failures.extend(world_failures)
     spawn = tuple(round(v, 6) for v in js["spawn"])
     py_spawn = tuple(round(v, 6) for v in world.spawn)

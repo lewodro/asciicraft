@@ -11,6 +11,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 - Expanded the default world to 1536 × 384 × 96 voxels (56 million cells),
   keeping the same procedural terrain, biomes and cave density so the larger
   map feels like more of the same world rather than a new one.
+- Floating sky islands: grassy platforms with dirt and stone undersides and
+  small trees, including one placed near the spawn vista. They only fill air,
+  so they never cut through a mountain.
 - Four surface biomes — plains, forest, savanna and desert — driven by a
   low-frequency heat/moisture map. Biomes tint the grass and control tree and
   cactus density.

@@ -211,7 +211,7 @@ class World:
         "seed", "width", "depth", "height", "sea_level",
         "grid", "height_map", "chunks", "spawn", "generation_time",
         "macro", "macro_dims", "macro_size", "macro_top", "timings",
-        "biomes", "structures",
+        "biomes", "structures", "sky_islands",
     )
 
     def __init__(self, seed: int,
@@ -235,6 +235,7 @@ class World:
         self.timings: dict[str, float] = {}
         self.biomes = bytearray(width * depth)
         self.structures: list[tuple[int, int, str]] = []
+        self.sky_islands: list[tuple[int, int, int, int, int]] = []
 
     # ------------------------------------------------------------------ access
     def index(self, x: int, y: int, z: int) -> int:
@@ -466,6 +467,13 @@ class World:
         self.timings["structures"] = time.perf_counter() - mark
         mark = time.perf_counter()
 
+        # 5b. Floating islands above the landscape.  One fixed island sits
+        #     near the middle so it is visible from the spawn vista, then a
+        #     few seed-driven islands fill the rest of the sky.
+        self._place_sky_islands(rng)
+        self.timings["sky"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
         # 6. Build the coarse occupancy and sky-top pyramids used to skip
         #    empty air in the DDA.  Chunks are built on demand by chunk_at().
         self._build_macro()
@@ -475,6 +483,116 @@ class World:
         self.timings["spawn"] = time.perf_counter() - mark
         self.generation_time = time.perf_counter() - started
         return self
+
+    def _place_sky_islands(self, rng: random.Random) -> None:
+        """Float a handful of grassy islands above the terrain.
+
+        The first island is fixed near the middle of the map so it reads from
+        the spawn vista; the rest are seed-driven.  Islands only fill air, so
+        they never punch through a mountain.
+        """
+        width, depth, height = self.width, self.depth, self.height
+        grid = self.grid
+        heights = self.height_map
+        sea = self.sea_level
+        islands = self.sky_islands
+
+        def paint(cx: int, cz: int, base_y: int, rx: int, rz: int,
+                  thickness: int) -> None:
+            for dz in range(-rz, rz + 1):
+                z = cz + dz
+                if z < 2 or z >= depth - 2:
+                    continue
+                for dx in range(-rx, rx + 1):
+                    x = cx + dx
+                    if x < 2 or x >= width - 2:
+                        continue
+                    dist = (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz)
+                    if dist > 1.0:
+                        continue
+                    dome = 2 if dist < 0.22 else (1 if dist < 0.60 else 0)
+                    top = min(height - 3, base_y + dome)
+                    thick = thickness if dist < 0.70 else max(1, thickness - 2)
+                    bottom = max(2, top - thick)
+                    for y in range(bottom, top + 1):
+                        i = x + width * (z + depth * y)
+                        if grid[i] != blocks.AIR:
+                            continue
+                        if y == top and dist < 0.70:
+                            block = blocks.GRASS
+                        elif y >= top - 1:
+                            block = blocks.DIRT
+                        else:
+                            block = blocks.STONE
+                        grid[i] = block
+            islands.append((cx, base_y, cz, rx, rz))
+
+        def grow_tree(cx: int, cz: int, top_y: int) -> None:
+            for h in range(4):
+                y = top_y + 1 + h
+                if y >= height - 2:
+                    break
+                i = cx + width * (cz + depth * y)
+                if grid[i] == blocks.AIR:
+                    grid[i] = blocks.WOOD
+            crown = top_y + 5
+            for dz in range(-2, 3):
+                for dx in range(-2, 3):
+                    if abs(dx) + abs(dz) > 3:
+                        continue
+                    x = cx + dx
+                    z = cz + dz
+                    if x < 2 or x >= width - 2 or z < 2 or z >= depth - 2:
+                        continue
+                    for dy in range(2):
+                        y = crown + dy
+                        if y >= height - 1:
+                            continue
+                        i = x + width * (z + depth * y)
+                        if grid[i] == blocks.AIR:
+                            grid[i] = blocks.LEAVES
+
+        # Guaranteed island: lowest sampled ground near the map centre keeps
+        # it clear of the tallest ridges.
+        centre_x, centre_z = width // 2, depth // 2
+        best_h = 1 << 30
+        cx, cz = centre_x, centre_z
+        for oz in range(-96, 97, 16):
+            for ox in range(-96, 97, 16):
+                h = heights[(centre_x + ox) + width * (centre_z + oz)]
+                if h < best_h:
+                    best_h = h
+                    cx, cz = centre_x + ox, centre_z + oz
+        ground = heights[cx + width * cz]
+        base_y = min(height - 14, max(ground + 18, sea + 26))
+        paint(cx, cz, base_y, 10, 8, 6)
+        grow_tree(cx, cz, base_y + 2)
+
+        count = max(4, (width * depth) // 140000)
+        attempts = 0
+        while len(islands) < count and attempts < count * 10:
+            attempts += 1
+            x = rng.randrange(50, width - 50)
+            z = rng.randrange(50, depth - 50)
+            ground = heights[x + width * z]
+            if ground <= sea + 2:
+                continue
+            y = max(ground + 18, rng.randrange(58, height - 10))
+            if y > height - 10:
+                continue
+            rx = rng.randrange(6, 12)
+            rz = rng.randrange(6, 12)
+            thickness = rng.randrange(4, 8)
+            overlaps = False
+            for ix, _iy, iz, irx, irz in islands:
+                if abs(x - ix) < rx + irx + 8 and abs(z - iz) < rz + irz + 8:
+                    overlaps = True
+                    break
+            if overlaps:
+                continue
+            paint(x, z, y, rx, rz, thickness)
+            if rx >= 8 and rng.random() < 0.65:
+                grow_tree(x, z, y + 2)
 
     def _place_structures(self, rng: random.Random) -> None:
         """Scatter a handful of cabins and ruins on buildable ground."""

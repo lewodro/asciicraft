@@ -226,6 +226,7 @@
     this.heightMap = new Int16Array(this.width * this.depth);
     this.biomes = new Uint8Array(this.width * this.depth);
     this.structures = [];
+    this.skyIslands = [];
     this.spawn = [this.width * 0.5, this.height * 0.72, this.depth * 0.5, 0, 0];
     this.macro = new Uint8Array(0);
     this.macroDims = [1, 1, 1];
@@ -432,6 +433,7 @@
     }
 
     placeStructures(this, rng);
+    placeSkyIslands(this, rng);
     this.buildMacro();
     this.spawn = chooseSpawn(this);
     var ended = (typeof performance !== "undefined") ? performance.now() : Date.now();
@@ -521,6 +523,104 @@
           if (grid[i] === AIR) grid[i] = CACTUS;
         }
       }
+    }
+  }
+
+  function placeSkyIslands(world, rng) {
+    var width = world.width, depth = world.depth, height = world.height;
+    var grid = world.grid, heights = world.heightMap, sea = world.seaLevel;
+    var islands = world.skyIslands;
+
+    function paint(cx, cz, baseY, rx, rz, thickness) {
+      for (var dz = -rz; dz <= rz; dz++) {
+        var z = cz + dz;
+        if (z < 2 || z >= depth - 2) continue;
+        for (var dx = -rx; dx <= rx; dx++) {
+          var x = cx + dx;
+          if (x < 2 || x >= width - 2) continue;
+          var dist = (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz);
+          if (dist > 1.0) continue;
+          var dome = dist < 0.22 ? 2 : (dist < 0.60 ? 1 : 0);
+          var top = Math.min(height - 3, baseY + dome);
+          var thick = dist < 0.70 ? thickness : Math.max(1, thickness - 2);
+          var bottom = Math.max(2, top - thick);
+          for (var y = bottom; y <= top; y++) {
+            var i = x + width * (z + depth * y);
+            if (grid[i] !== AIR) continue;
+            var block;
+            if (y === top && dist < 0.70) block = GRASS;
+            else if (y >= top - 1) block = DIRT;
+            else block = STONE;
+            grid[i] = block;
+          }
+        }
+      }
+      islands.push([cx, baseY, cz, rx, rz]);
+    }
+
+    function growTree(cx, cz, topY) {
+      for (var h = 0; h < 4; h++) {
+        var y = topY + 1 + h;
+        if (y >= height - 2) break;
+        var i = cx + width * (cz + depth * y);
+        if (grid[i] === AIR) grid[i] = WOOD;
+      }
+      var crown = topY + 5;
+      for (var dz = -2; dz <= 2; dz++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          if (Math.abs(dx) + Math.abs(dz) > 3) continue;
+          var x = cx + dx, z = cz + dz;
+          if (x < 2 || x >= width - 2 || z < 2 || z >= depth - 2) continue;
+          for (var dy = 0; dy < 2; dy++) {
+            y = crown + dy;
+            if (y >= height - 1) continue;
+            i = x + width * (z + depth * y);
+            if (grid[i] === AIR) grid[i] = LEAVES;
+          }
+        }
+      }
+    }
+
+    // One island near the map centre, on the lowest sampled ground so it
+    // clears the tallest ridges and reads from the spawn vista.
+    var centreX = Math.floor(width / 2), centreZ = Math.floor(depth / 2);
+    var bestH = 1 << 30, cx = centreX, cz = centreZ;
+    for (var oz = -96; oz <= 96; oz += 16) {
+      for (var ox = -96; ox <= 96; ox += 16) {
+        var h = heights[(centreX + ox) + width * (centreZ + oz)];
+        if (h < bestH) { bestH = h; cx = centreX + ox; cz = centreZ + oz; }
+      }
+    }
+    var ground = heights[cx + width * cz];
+    var baseY = Math.min(height - 14, Math.max(ground + 18, sea + 26));
+    paint(cx, cz, baseY, 10, 8, 6);
+    growTree(cx, cz, baseY + 2);
+
+    var count = Math.max(4, Math.floor(width * depth / 140000));
+    var attempts = 0;
+    while (islands.length < count && attempts < count * 10) {
+      attempts++;
+      var x = rng.randrange(50, width - 50);
+      var z = rng.randrange(50, depth - 50);
+      ground = heights[x + width * z];
+      if (ground <= sea + 2) continue;
+      var y = Math.max(ground + 18, rng.randrange(58, height - 10));
+      if (y > height - 10) continue;
+      var rx = rng.randrange(6, 12);
+      var rz = rng.randrange(6, 12);
+      var thickness = rng.randrange(4, 8);
+      var overlaps = false;
+      for (var k = 0; k < islands.length; k++) {
+        var isl = islands[k];
+        if (Math.abs(x - isl[0]) < rx + isl[3] + 8 &&
+            Math.abs(z - isl[2]) < rz + isl[4] + 8) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) continue;
+      paint(x, z, y, rx, rz, thickness);
+      if (rx >= 8 && rng.random() < 0.65) growTree(x, z, y + 2);
     }
   }
 
