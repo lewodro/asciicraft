@@ -27,7 +27,9 @@ if str(ROOT) not in sys.path:
 from voxelterm.ansi import encode_frame  # noqa: E402
 from voxelterm.camera import Camera  # noqa: E402
 from voxelterm.raycaster import RaycastRenderer  # noqa: E402
-from voxelterm.world import World  # noqa: E402
+from voxelterm.world import (  # noqa: E402
+    WORLD_DEPTH, WORLD_HEIGHT, WORLD_WIDTH, World,
+)
 
 
 def _args() -> argparse.Namespace:
@@ -51,7 +53,8 @@ def _mean_ms(samples: list[float]) -> float:
 
 def main() -> int:
     args = _args()
-    dims = (256, 128, 80) if args.small else (1024, 256, 80)
+    dims = ((256, 128, 80) if args.small
+            else (WORLD_WIDTH, WORLD_DEPTH, WORLD_HEIGHT))
 
     t0 = time.perf_counter()
     world = World(args.seed, *dims).generate()

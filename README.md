@@ -44,7 +44,7 @@ printable characters and ANSI colour codes.
   grain, animated water and distance fog
 - Terminal build in **pure Python** (standard library only) and a matching
   **browser build** in two static files
-- Fork-parallel renderer: ~75 FPS at 160 × 48 characters on a laptop
+- Fork-parallel renderer: ~60 FPS at 160 × 48 characters on a laptop
 
 ## Quick start
 
@@ -193,11 +193,12 @@ cells, after world generation:
 
 | Mode | Pixels | FPS |
 | --- | --- | --- |
-| `ascii-color` | 160 × 48 | ≈ 75 |
-| `half` | 160 × 96 | ≈ 40 |
+| `ascii-color` | 160 × 48 | ≈ 61 |
+| `half` | 160 × 96 | ≈ 33 |
 
-Full Python world generation takes ≈ 1.2 s on the same machine; the small world
-takes < 0.3 s. Height-field columns and cave stamps are split across forked
+Full Python world generation takes ≈ 2.2 s on the same machine; the small world
+takes < 0.3 s. `tools/profile_render.py` now profiles the same 1536 × 384 × 96
+default world (use `--small` for the 256 × 128 × 80 test map). Height-field columns and cave stamps are split across forked
 workers, so the voxels are identical to a serial build (set
 `VOXELTERM_GEN_WORKERS=1` to force it). The renderer interleaves scanlines
 across workers, giving every worker a similar mix of sky and foreground, and

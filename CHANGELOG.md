@@ -50,6 +50,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 - Touch-only mobile controls: a movement joystick and one attack/interact
   button. They are hidden behind a coarse-pointer media query, so desktop and
   laptop players never see on-screen movement or attack buttons.
+- `tools/profile_render.py` and `tools/screenshot.py` now use the full
+  1536 × 384 × 96 default world; the performance table and all three README
+  captures were regenerated from it.
 - Macro occupancy and the sky-top map are built in one top-down pass using
   byte-slice row tests; 16³ chunks are no longer built at startup (they are
   available on demand through `World.chunk_at`). The 56M-voxel default world

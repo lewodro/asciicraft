@@ -33,7 +33,9 @@ if str(ROOT) not in sys.path:
 from voxelterm.ansi import ASCII_RAMP, _luminance  # noqa: E402
 from voxelterm.camera import Camera  # noqa: E402
 from voxelterm.raycaster import MODE_ASCII_COLOR, RaycastRenderer  # noqa: E402
-from voxelterm.world import World  # noqa: E402
+from voxelterm.world import (  # noqa: E402
+    WORLD_DEPTH, WORLD_HEIGHT, WORLD_WIDTH, World,
+)
 
 CHROME_CANDIDATES = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -140,7 +142,8 @@ def main() -> int:
     ap.add_argument("--small", action="store_true")
     args = ap.parse_args()
 
-    dims = (256, 128, 80) if args.small else (1024, 256, 80)
+    dims = ((256, 128, 80) if args.small
+            else (WORLD_WIDTH, WORLD_DEPTH, WORLD_HEIGHT))
     world = World(args.seed, *dims).generate()
     sx, sy, sz, syaw, spitch = world.spawn
     x = sx if args.x is None else args.x
