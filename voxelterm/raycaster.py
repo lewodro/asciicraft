@@ -188,6 +188,13 @@ class RaycastRenderer:
                         base[2] + (grain - 0.5) * 18)
                 if grain > 0.965:
                     base = (126, 150, 72)  # tiny flower/clover fleck
+                # Coarse patches break up the per-voxel grain so a wide lawn
+                # reads as clumps of grass rather than one flat colour.
+                patch = _hash3(bx // 6, bz // 6, 977)
+                warm = (patch - 0.5) * 0.10
+                base = (base[0] * (0.95 + patch * 0.10) + warm * 6.0,
+                        base[1] * (0.96 + patch * 0.08),
+                        base[2] * (0.93 + patch * 0.12) - warm * 4.0)
             elif ny < 0:
                 base = (98, 71, 46)
             else:

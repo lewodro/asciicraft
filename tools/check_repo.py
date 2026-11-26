@@ -36,6 +36,7 @@ REQUIRED = (
     "docs/ascii-rendering.md",
     "docs/launch-post.md",
     "tools/check_repo.py",
+    "tools/color_test.py",
     "tools/screenshot.py",
     "tools/profile_render.py",
     "assets/README.md",

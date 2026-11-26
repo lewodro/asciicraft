@@ -1026,6 +1026,11 @@
         var dg = grain - 0.5;
         r += dg * 20; g += dg * 28; b += dg * 18;
         if (grain > 0.965) { r = 126; g = 150; b = 72; }
+        var patch = hash3(Math.floor(bx / 6), Math.floor(bz / 6), 977);
+        var warm = (patch - 0.5) * 0.10;
+        r = r * (0.95 + patch * 0.10) + warm * 6.0;
+        g = g * (0.96 + patch * 0.08);
+        b = b * (0.93 + patch * 0.12) - warm * 4.0;
       } else if (ny < 0) {
         r = 98; g = 71; b = 46;
       } else {
