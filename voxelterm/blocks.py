@@ -15,6 +15,7 @@ SNOW = 8
 PLANK = 9
 CACTUS = 10
 ORE = 11
+CHEST = 12
 
 BLOCK_NAMES = {
     AIR: "air",
@@ -29,6 +30,7 @@ BLOCK_NAMES = {
     PLANK: "plank",
     CACTUS: "cactus",
     ORE: "ore",
+    CHEST: "chest",
 }
 
 # Lighting is deliberately stylised, not physically correct.  The strong
@@ -45,4 +47,5 @@ FACE_LIGHT = {
 }
 
 # Blocks that fully occlude a neighbouring face.
-OCCLUDERS = frozenset((GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS, ORE))
+OCCLUDERS = frozenset((GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS,
+                       ORE, CHEST))

@@ -211,7 +211,7 @@ class World:
         "seed", "width", "depth", "height", "sea_level",
         "grid", "height_map", "chunks", "spawn", "generation_time",
         "macro", "macro_dims", "macro_size", "macro_top", "timings",
-        "biomes", "structures", "sky_islands", "mobs",
+        "biomes", "structures", "sky_islands", "mobs", "chests",
     )
 
     def __init__(self, seed: int,
@@ -237,6 +237,8 @@ class World:
         self.structures: list[tuple[int, int, str]] = []
         self.sky_islands: list[tuple[int, int, int, int, int]] = []
         self.mobs: list[list[float]] = []
+        # [x, y, z, open] for treasure chests hidden in cave pockets.
+        self.chests: list[list[float]] = []
 
     # ------------------------------------------------------------------ access
     def index(self, x: int, y: int, z: int) -> int:
@@ -396,6 +398,13 @@ class World:
         #     and gold-flecked ore exposed on cave walls.
         self._decorate_caves()
         self.timings["cave_detail"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
+        # 2c. Treasure chests on solid cave floors, with room to stand in
+        #     front of them.  The scatter hash keeps placement deterministic in
+        #     both engines without carrying RNG state into the browser.
+        self._place_chests()
+        self.timings["chests"] = time.perf_counter() - mark
         mark = time.perf_counter()
 
         # 3. Trees.  A jittered lattice gives pleasing spacing without an
@@ -607,6 +616,37 @@ class World:
             paint(x, z, y, rx, rz, thickness)
             if rx >= 8 and rng.random() < 0.65:
                 grow_tree(x, z, y + 2)
+
+    def _place_chests(self) -> None:
+        """Hide sparse treasure chests in cave pockets on solid floors."""
+        width, depth, height = self.width, self.depth, self.height
+        grid = self.grid
+        heights = self.height_map
+        stride = width * depth
+        step = 7
+        chests = self.chests
+        for y in range(12, height - 9, step):
+            for z in range(5, depth - 5, step):
+                for x in range(5, width - 5, step):
+                    # Keep them buried: no chest in the open sky or near the
+                    # surface where a player would stumble over it walking.
+                    if y > heights[x + width * z] - 5:
+                        continue
+                    if _scatter(x, y, z, 17) >= 0.10:
+                        continue
+                    i = x + width * (z + depth * y)
+                    if grid[i] != blocks.AIR:
+                        continue
+                    floor = grid[i - stride]
+                    if floor not in (blocks.STONE, blocks.DIRT):
+                        continue
+                    # Two voxels of headroom so the chest is approachable.
+                    if grid[i + stride] != blocks.AIR:
+                        continue
+                    if grid[i + width] != blocks.AIR and grid[i - width] != blocks.AIR:
+                        continue
+                    grid[i] = blocks.CHEST
+                    chests.append([float(x), float(y), float(z), 1.0])
 
     def _place_mobs(self) -> None:
         """Scatter deterministic surface creatures on flat, dry ground.

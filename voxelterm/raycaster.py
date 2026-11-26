@@ -276,6 +276,14 @@ class RaycastRenderer:
                            by * 17 + int(v * 37.0), bz * 19)
             if fleck > 0.58:
                 base = (206, 168, 74) if fleck > 0.82 else (158, 124, 52)
+        elif block == blocks.CHEST:
+            # Wooden crate with a bright brass binding; a little brighter on
+            # the lid so it catches the eye in a dark cave.
+            band = 0.5 + 0.5 * math.sin(v * 18.0 + grain * 1.6)
+            cg = 0.84 + grain * 0.20 + (0.12 if ny > 0 else 0.0)
+            base = (152 * cg, 104 * cg, 55 * cg)
+            if band > 0.88:
+                base = (214, 178, 92)
         elif block == blocks.WOOD:
             if ny:
                 rr = math.hypot(u - 0.5, v - 0.5)

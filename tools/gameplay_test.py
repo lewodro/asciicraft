@@ -32,6 +32,7 @@ def _rig(world: World, x: int, z: int):
     rig.defeated = 0
     rig.last_action = 0.0
     rig._nearest_mob = types.MethodType(Game._nearest_mob, rig)
+    rig._nearest_chest = types.MethodType(Game._nearest_chest, rig)
     rig._action = types.MethodType(Game._action, rig)
     return rig
 
@@ -52,6 +53,7 @@ def _flat_spot(world: World) -> tuple[int, int]:
 def main() -> int:
     world = World(1337, 256, 128, 80).generate()
     reference_mobs = [list(m) for m in world.mobs]
+    reference_chests = [list(c) for c in world.chests]
     x, z = _flat_spot(world)
     rig = _rig(world, x, z)
     cam = rig.camera
@@ -80,6 +82,25 @@ def main() -> int:
     if second[6] != 0.0 or rig.defeated != 2:
         raise AssertionError("E failed after the cooldown elapsed")
 
+    # Chests open with E when no creature is in reach, and a creature always
+    # takes priority over a chest standing in the same spot.
+    world.mobs = [near_home]
+    near_home[6] = 1.0
+    chest = [cam.x, cam.y - 0.5, cam.z, 1.0]
+    far_chest = [cam.x + 30.0, cam.y - 0.5, cam.z, 1.0]
+    world.chests = [far_chest, chest]
+    rig.opened = 0
+    rig.last_action = 0.0
+    rig._action(200.0)
+    if rig.opened != 0 or near_home[6] != 0.0:
+        raise AssertionError("a creature should take priority over a chest")
+
+    near_home[6] = 0.0
+    rig.last_action = 0.0
+    rig._action(201.0)
+    if rig.opened != 1 or chest[3] != 0.0 or far_chest[3] != 1.0:
+        raise AssertionError("E did not open the nearest chest")
+
     # Shift runs; E is an action key and must not report sprint.
     kb = Keyboard()
     kb.press("e", 10.0)
@@ -90,14 +111,19 @@ def main() -> int:
         raise AssertionError("Shift sprint window is wrong")
 
     # Homes are a pure function of the seed, so both engines agree.
+    from voxelterm import blocks
+    grid_chests = sum(1 for v in world.grid if v == blocks.CHEST)
+    if grid_chests != len(reference_chests) or not reference_chests:
+        raise AssertionError("chest blocks and chest list disagree")
+
     again = World(1337, 256, 128, 80).generate()
-    if again.mobs != reference_mobs:
-        raise AssertionError("mob homes are not deterministic")
+    if again.mobs != reference_mobs or again.chests != reference_chests:
+        raise AssertionError("mob homes or chest placement are not deterministic")
     if not reference_mobs:
         raise AssertionError("no creatures were placed")
 
-    print(f"OK: {len(reference_mobs)} deterministic creatures, E attack/range/"
-          "cooldown and Shift sprint verified")
+    print(f"OK: {len(reference_mobs)} creatures, {len(reference_chests)} chests, "
+          "E attack/chest priority/cooldown and Shift sprint verified")
     return 0
 
 

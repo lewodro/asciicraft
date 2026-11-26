@@ -13,15 +13,15 @@
   // ---------------------------------------------------------------- blocks
   var AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, WATER = 4,
       WOOD = 5, LEAVES = 6, SAND = 7, SNOW = 8, PLANK = 9, CACTUS = 10,
-      ORE = 11;
+      ORE = 11, CHEST = 12;
 
   // Surface biomes; mirrors world.py.
   var BIOME_PLAINS = 0, BIOME_FOREST = 1, BIOME_SAVANNA = 2, BIOME_DESERT = 3;
   var BIOME_NAMES = ["plains", "forest", "savanna", "desert"];
   var BIOME_STRIDE = 4;
 
-  var OCCLUDERS = new Uint8Array(12);
-  [GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS, ORE].forEach(function (b) { OCCLUDERS[b] = 1; });
+  var OCCLUDERS = new Uint8Array(13);
+  [GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS, ORE, CHEST].forEach(function (b) { OCCLUDERS[b] = 1; });
 
   var FACE_LIGHT = {
     "0,1,0": 1.00, "0,-1,0": 0.44,
@@ -230,6 +230,7 @@
     this.structures = [];
     this.skyIslands = [];
     this.mobs = [];
+    this.chests = [];
     this.spawn = [this.width * 0.5, this.height * 0.72, this.depth * 0.5, 0, 0];
     this.macro = new Uint8Array(0);
     this.macroDims = [1, 1, 1];
@@ -387,6 +388,7 @@
     }
 
     decorateCaves(this);
+    placeChests(this);
 
     // 3. Trees on a jittered lattice.
     var occupied = new Set();
@@ -444,6 +446,28 @@
     this.genTime = (ended - started) / 1000;
     return this;
   };
+
+  function placeChests(world) {
+    var width = world.width, depth = world.depth, height = world.height;
+    var grid = world.grid, heights = world.heightMap, chests = world.chests;
+    var stride = width * depth, step = 7;
+    for (var y = 12; y < height - 9; y += step) {
+      for (var z = 5; z < depth - 5; z += step) {
+        for (var x = 5; x < width - 5; x += step) {
+          if (y > heights[x + width * z] - 5) continue;
+          if (scatter(x, y, z, 17) >= 0.10) continue;
+          var i = x + width * (z + depth * y);
+          if (grid[i] !== AIR) continue;
+          var floor = grid[i - stride];
+          if (floor !== STONE && floor !== DIRT) continue;
+          if (grid[i + stride] !== AIR) continue;
+          if (grid[i + width] !== AIR && grid[i - width] !== AIR) continue;
+          grid[i] = CHEST;
+          chests.push([x, y, z, 1]);
+        }
+      }
+    }
+  }
 
   function decorateCaves(world) {
     var width = world.width, depth = world.depth, height = world.height;
@@ -1132,6 +1156,11 @@
         if (fleck > 0.82) { r = 206; g = 168; b = 74; }
         else { r = 158; g = 124; b = 52; }
       }
+    } else if (block === CHEST) {
+      var band = 0.5 + 0.5 * Math.sin(v * 18 + grain * 1.6);
+      var cg = 0.84 + grain * 0.20 + (ny > 0 ? 0.12 : 0);
+      r = 152 * cg; g = 104 * cg; b = 55 * cg;
+      if (band > 0.88) { r = 214; g = 178; b = 92; }
     } else if (block === WOOD) {
       if (ny) {
         var rr = Math.hypot(u - 0.5, v - 0.5);
@@ -1484,7 +1513,7 @@
   global.VT = {
     AIR: AIR, GRASS: GRASS, DIRT: DIRT, STONE: STONE, WATER: WATER,
     WOOD: WOOD, LEAVES: LEAVES, SAND: SAND, SNOW: SNOW, PLANK: PLANK,
-    CACTUS: CACTUS, ORE: ORE,
+    CACTUS: CACTUS, ORE: ORE, CHEST: CHEST,
     BIOME_PLAINS: BIOME_PLAINS, BIOME_FOREST: BIOME_FOREST,
     BIOME_SAVANNA: BIOME_SAVANNA, BIOME_DESERT: BIOME_DESERT,
     BIOME_NAMES: BIOME_NAMES,

@@ -16,6 +16,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
   so they never cut through a mountain.
 - Wandering surface creatures (grazers, boars and beetles) with deterministic
   homes and time-driven movement, mirrored in both engines.
+- Treasure chests hidden on cave floors, with deterministic placement mirrored
+  in both engines. `E` opens the nearest chest when no creature is in reach;
+  the HUD tracks how many have been looted.
 - Four surface biomes — plains, forest, savanna and desert — driven by a
   low-frequency heat/moisture map. Biomes tint the grass and control tree and
   cactus density.

@@ -160,6 +160,7 @@
   // Creatures defeated with E, plus a short cooldown so key auto-repeat does
   // not clear a whole herd in one press.
   var defeated = 0;
+  var opened = 0;
   var lastAction = 0;
   var colorCache = new Map();
   var dragging = false;
@@ -255,6 +256,7 @@
     lookPitchV = 0;
     visitedSites = Object.create(null);
     defeated = 0;
+    opened = 0;
     lastAction = 0;
     if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
     seed = nextSeed >>> 0;
@@ -427,7 +429,8 @@
       if (found === world.structures.length) here += " all";
     }
     if (nearest) here += " | " + nearest;
-    here += " | slain " + defeated;
+    here += " | slain " + defeated + " | loot " + opened + "/" +
+      world.chests.length;
     var left = " AC " + fps.toFixed(1) + "fps | seed " + seed + " | " + label +
       " | x" + Math.round(camera.x) + "/" + world.width +
       " y" + Math.round(camera.y) + " z" + Math.round(camera.z) +
@@ -458,7 +461,22 @@
     return best;
   }
 
-  // E: attack a nearby creature, or interact with the nearest prop.
+  // Index of the closest unopened chest within reach, or -1.
+  function nearestChest(reach) {
+    var best = -1, bestDist = reach;
+    for (var i = 0; i < world.chests.length; i++) {
+      var chest = world.chests[i];
+      if (chest.length > 3 && chest[3] <= 0) continue;
+      var dx = chest[0] - camera.x;
+      var dy = chest[1] + 0.5 - camera.y;
+      var dz = chest[2] - camera.z;
+      var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    return best;
+  }
+
+  // E: attack a nearby creature, or open the nearest chest.
   function action() {
     var now = performance.now() / 1000;
     if (now - lastAction < 0.28) return;
@@ -467,6 +485,13 @@
     if (index >= 0) {
       world.mobs[index][6] = 0;
       defeated += 1;
+      return;
+    }
+    var chest = nearestChest(3.5);
+    if (chest >= 0) {
+      world.chests[chest][3] = 0;
+      opened += 1;
+      return;
     }
   }
 
@@ -648,7 +673,9 @@
     getWorld: function () { return world; },
     getCamera: function () { return camera; },
     getDefeated: function () { return defeated; },
+    getOpened: function () { return opened; },
     nearestMob: nearestMob,
+    nearestChest: nearestChest,
     action: action
   };
   layout();

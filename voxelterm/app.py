@@ -123,6 +123,7 @@ class Game:
         # Creatures defeated with E, and a short cooldown so terminal key
         # auto-repeat does not clear a whole herd in one press.
         self.defeated = 0
+        self.opened = 0
         self.last_action = 0.0
         # Arrow-key look accelerates instead of snapping, then glides to a
         # stop on release.  Same exponential response as the walk velocity.
@@ -210,7 +211,8 @@ class Game:
                 else:
                     arrow = "S" if dz >= 0.0 else "N"
                 nearest = f"{kind} {dist:.0f}m {arrow}"
-        here = f"{biome} {cam.y - ground:+.0f}m | slain {self.defeated}"
+        here = (f"{biome} {cam.y - ground:+.0f}m | slain {self.defeated}"
+                f" | loot {self.opened}/{len(world.chests)}")
         if world.structures:
             found = len(self.visited)
             here += f" | sites {found}/{len(world.structures)}"
@@ -258,6 +260,7 @@ class Game:
         self.seed = new_seed
         self.visited.clear()
         self.defeated = 0
+        self.opened = 0
         self.camera = _make_camera(self.world, self.fov)
         self._configure_renderer()
         self.session.clear()
@@ -312,8 +315,24 @@ class Game:
                 best = index
         return best
 
+    def _nearest_chest(self, reach: float):
+        """Index of the closest unopened chest within reach, if any."""
+        cam = self.camera
+        best = None
+        best_dist = reach
+        for index, chest in enumerate(self.world.chests):
+            if chest[3] <= 0.0:
+                continue
+            dist = math.sqrt((chest[0] - cam.x) ** 2
+                             + (chest[1] + 0.5 - cam.y) ** 2
+                             + (chest[2] - cam.z) ** 2)
+            if dist < best_dist:
+                best_dist = dist
+                best = index
+        return best
+
     def _action(self, now: float) -> None:
-        """E: attack a nearby creature, or interact with the nearest prop."""
+        """E: attack a nearby creature, or open the nearest chest."""
         if now - self.last_action < 0.28:
             return
         self.last_action = now
@@ -321,6 +340,11 @@ class Game:
         if index is not None:
             self.world.mobs[index][6] = 0.0
             self.defeated += 1
+            return
+        chest = self._nearest_chest(3.5)
+        if chest is not None:
+            self.world.chests[chest][3] = 0.0
+            self.opened += 1
 
     # -------------------------------------------------------------------- run
     def run(self) -> None:

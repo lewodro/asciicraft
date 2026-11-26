@@ -228,6 +228,26 @@ if (AC_TEST.getDefeated() !== slainBefore + 2 || gw.mobs[1][6] !== 0) {
 }
 print("E attack ok: slain", AC_TEST.getDefeated());
 
+// --- E opens the nearest chest when no creature is in reach
+var chest = gw.chests[0];
+var farChest = gw.chests[1];
+farChest[0] = chest[0] + 30;
+farChest[1] = chest[1];
+farChest[2] = chest[2];
+farChest[3] = 1;
+gw.mobs = [];
+cam.x = chest[0];
+cam.y = chest[1] + 0.5;
+cam.z = chest[2];
+now += 300;
+var lootBefore = AC_TEST.getOpened();
+dispatch("keydown", "e");
+if (AC_TEST.getOpened() !== lootBefore + 1 || chest[3] !== 0) {
+  throw new Error("E did not open the nearest chest");
+}
+if (farChest[3] !== 1) throw new Error("E opened a distant chest");
+print("E chest ok: loot", AC_TEST.getOpened());
+
 // --- look + space + sprint
 dispatch("keydown", "ArrowRight");
 dispatch("keydown", "Space");

@@ -108,6 +108,10 @@ def main() -> int:
     py_mobs = [[float(v) for v in m] for m in world.mobs]
     if js_mobs != py_mobs:
         world_failures.append("mob homes differ")
+    js_chests = [[float(v) for v in c] for c in js["chests"]]
+    py_chests = [[float(v) for v in c] for c in world.chests]
+    if js_chests != py_chests:
+        world_failures.append("chest placement differs")
     failures.extend(world_failures)
     spawn = tuple(round(v, 6) for v in js["spawn"])
     py_spawn = tuple(round(v, 6) for v in world.spawn)
