@@ -586,9 +586,13 @@
     var centreX = Math.floor(width / 2), centreZ = Math.floor(depth / 2);
     var bestH = 1 << 30, cx = centreX, cz = centreZ;
     for (var oz = -96; oz <= 96; oz += 16) {
+      var z = centreZ + oz;
+      if (z < 1 || z >= depth - 1) continue;
       for (var ox = -96; ox <= 96; ox += 16) {
-        var h = heights[(centreX + ox) + width * (centreZ + oz)];
-        if (h < bestH) { bestH = h; cx = centreX + ox; cz = centreZ + oz; }
+        var x = centreX + ox;
+        if (x < 1 || x >= width - 1) continue;
+        var h = heights[x + width * z];
+        if (h < bestH) { bestH = h; cx = x; cz = z; }
       }
     }
     var ground = heights[cx + width * cz];

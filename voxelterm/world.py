@@ -558,11 +558,17 @@ class World:
         best_h = 1 << 30
         cx, cz = centre_x, centre_z
         for oz in range(-96, 97, 16):
+            z = centre_z + oz
+            if z < 1 or z >= depth - 1:
+                continue
             for ox in range(-96, 97, 16):
-                h = heights[(centre_x + ox) + width * (centre_z + oz)]
+                x = centre_x + ox
+                if x < 1 or x >= width - 1:
+                    continue
+                h = heights[x + width * z]
                 if h < best_h:
                     best_h = h
-                    cx, cz = centre_x + ox, centre_z + oz
+                    cx, cz = x, z
         ground = heights[cx + width * cz]
         base_y = min(height - 14, max(ground + 18, sea + 26))
         paint(cx, cz, base_y, 10, 8, 6)
