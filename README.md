@@ -110,7 +110,8 @@ them are in [`assets/README.md`](assets/README.md).
 | `↑` `↓` | look up / down |
 | `Space` | fly up |
 | `C` or `X` | fly down |
-| `E` | sprint (1.8×) |
+| `Shift` | sprint (1.8×) |
+| `E` | act: attack the nearest creature in reach (or interact with a prop) |
 | `M` | cycle `ascii-color → half → ascii-mono` |
 | `R` | generate a new random world |
 | `[` `]` | lower / raise render quality |
@@ -118,11 +119,12 @@ them are in [`assets/README.md`](assets/README.md).
 
 The status line reports the biome under the camera and your height above local
 ground, names the nearest cabin or ruin with a distance and compass letter, and
-counts the sites you have reached (`sites 3/12`). Walking within 14 metres of a
-landmark marks it as explored for the current seed.
+counts the sites you have reached (`sites 3/12`) and the creatures you have
+defeated (`slain 4`). Walking within 14 metres of a landmark marks it as
+explored for the current seed.
 
-Terminals cannot report a bare Shift key, so `C`/`X` is the portable descend
-key and `E` is hold-to-sprint.
+`C`/`X` is the portable descend key. Shift running is available where the
+terminal reports modifier keys; `E` is always the action key.
 
 Web controls are the same, with mouse drag or arrow keys to look. `Q`/`Esc`
 pauses and reveals the seed box.

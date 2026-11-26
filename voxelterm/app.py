@@ -120,6 +120,10 @@ class Game:
         self.running = True
         # Landmark indices the player has walked up to, for the HUD counter.
         self.visited: set[int] = set()
+        # Creatures defeated with E, and a short cooldown so terminal key
+        # auto-repeat does not clear a whole herd in one press.
+        self.defeated = 0
+        self.last_action = 0.0
         # Arrow-key look accelerates instead of snapping, then glides to a
         # stop on release.  Same exponential response as the walk velocity.
         self.look_yaw_v = 0.0
@@ -206,7 +210,7 @@ class Game:
                 else:
                     arrow = "S" if dz >= 0.0 else "N"
                 nearest = f"{kind} {dist:.0f}m {arrow}"
-        here = f"{biome} {cam.y - ground:+.0f}m"
+        here = f"{biome} {cam.y - ground:+.0f}m | slain {self.defeated}"
         if world.structures:
             found = len(self.visited)
             here += f" | sites {found}/{len(world.structures)}"
@@ -217,7 +221,8 @@ class Game:
         left = (f" AC {self.fps:4.1f}fps | seed {self.seed} | {mode} | "
                 f"x{cam.x:.0f}/{world.width} y{cam.y:.0f} z{cam.z:.0f} | "
                 f"{here} | {self.width}x{self.cell_height} | {workers}w")
-        keys = " WASD move | arrows look | Space/C fly | E run | M mode | R seed | Q quit"
+        keys = (" WASD move | arrows look | Space/C fly | Shift run | "
+                "E act/attack | M mode | R seed | Q quit")
         if len(left) + len(keys) <= self.width:
             return left + keys
         if len(left) > self.width:
@@ -252,6 +257,7 @@ class Game:
         self.world = World(new_seed, *self.dims).generate()
         self.seed = new_seed
         self.visited.clear()
+        self.defeated = 0
         self.camera = _make_camera(self.world, self.fov)
         self._configure_renderer()
         self.session.clear()
@@ -276,6 +282,45 @@ class Game:
             self._quality(-1)
         elif key == "]":
             self._quality(1)
+        elif key == "e":
+            self._action(now)
+
+    def _nearest_mob(self, now: float, reach: float):
+        """Index of the closest living creature within reach, if any."""
+        cam = self.camera
+        world = self.world
+        width = world.width
+        depth = world.depth
+        heights = world.height_map
+        best = None
+        best_dist = reach
+        for index, mob in enumerate(world.mobs):
+            if mob[6] <= 0.0:
+                continue
+            angle = mob[4] + now * mob[3]
+            x = mob[0] + math.cos(angle) * mob[2]
+            z = mob[1] + math.sin(angle * 0.83) * mob[2] * 0.72
+            gx = int(x)
+            gz = int(z)
+            if gx < 0 or gx >= width or gz < 0 or gz >= depth:
+                continue
+            y = heights[gx + width * gz] + 0.85
+            dist = math.sqrt((x - cam.x) ** 2 + (y - cam.y) ** 2
+                             + (z - cam.z) ** 2)
+            if dist < best_dist:
+                best_dist = dist
+                best = index
+        return best
+
+    def _action(self, now: float) -> None:
+        """E: attack a nearby creature, or interact with the nearest prop."""
+        if now - self.last_action < 0.28:
+            return
+        self.last_action = now
+        index = self._nearest_mob(now, 5.0)
+        if index is not None:
+            self.world.mobs[index][6] = 0.0
+            self.defeated += 1
 
     # -------------------------------------------------------------------- run
     def run(self) -> None:
@@ -317,7 +362,7 @@ class Game:
             strafe = (1.0 if kb.held("d", now) else 0.0) - (1.0 if kb.held("a", now) else 0.0)
             vertical = (1.0 if kb.held("space", now) else 0.0) - (
                 1.0 if (kb.held("c", now) or kb.held("x", now)) else 0.0)
-            sprint = kb.held("e", now)
+            sprint = kb.shift_held(now)
             cam.move(dt, forward, strafe, vertical, self.world, sprint)
             look_y = (1.0 if kb.held("right", now) else 0.0) - (1.0 if kb.held("left", now) else 0.0)
             look_p = (1.0 if kb.held("up", now) else 0.0) - (1.0 if kb.held("down", now) else 0.0)
@@ -409,8 +454,8 @@ def main(argv: list[str] | None = None) -> int:
     w, d, h = world_dims(args)
     print(
         "ASCIICRAFT - truecolor voxel world in your terminal\n"
-        "  WASD move  |  arrows look  |  Space up  |  C down  |  E run\n"
-        "  M render mode  |  R new seed  |  [ ] quality  |  Q quit\n"
+        "  WASD move  |  arrows look  |  Space up  |  C down  |  Shift run\n"
+        "  E act/attack  |  M render mode  |  R new seed  |  [ ] quality  |  Q quit\n"
         f"  World: {w} x {d} x {h} | about five minutes to walk across\n",
         flush=True,
     )

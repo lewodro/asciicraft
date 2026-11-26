@@ -200,14 +200,42 @@ dispatch("keyup", "w");
 if (fillTextCalls <= before) throw new Error("no frames while moving");
 print("move ok: frames drawn", fillTextCalls - before);
 
+// --- E attacks the nearest creature, with an auto-repeat cooldown
+var gw = AC_TEST.getWorld();
+var cam = AC_TEST.getCamera();
+var mx = Math.floor(cam.x) + 2, mz = Math.floor(cam.z);
+gw.mobs = [
+  [mx, mz, 0, 0, 0, 0, 1],
+  [mx + 2, mz, 0, 0, 0, 0, 1]
+];
+var slainBefore = AC_TEST.getDefeated();
+cam.y = gw.heightMap[mx + gw.width * mz] + 0.85;  // stand at the creature's level
+dispatch("keydown", "e");
+if (AC_TEST.getDefeated() !== slainBefore + 1) {
+  throw new Error("E did not defeat the nearest creature");
+}
+if (gw.mobs[0][6] !== 0 || gw.mobs[1][6] !== 1) {
+  throw new Error("E attacked the wrong creature");
+}
+dispatch("keydown", "e");
+if (AC_TEST.getDefeated() !== slainBefore + 1) {
+  throw new Error("E cooldown let a rapid press through");
+}
+now += 300;
+dispatch("keydown", "e");
+if (AC_TEST.getDefeated() !== slainBefore + 2 || gw.mobs[1][6] !== 0) {
+  throw new Error("E did not act after the cooldown");
+}
+print("E attack ok: slain", AC_TEST.getDefeated());
+
 // --- look + space + sprint
 dispatch("keydown", "ArrowRight");
 dispatch("keydown", "Space");
-dispatch("keydown", "e");
+dispatch("keydown", "Shift");
 pump(5);
 dispatch("keyup", "ArrowRight");
 dispatch("keyup", "Space");
-dispatch("keyup", "e");
+dispatch("keyup", "Shift");
 print("look/fly ok");
 
 // --- mode cycle: mono, half, color

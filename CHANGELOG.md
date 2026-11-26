@@ -33,6 +33,11 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 - Grass tops now mix per-voxel grain with broad low-frequency patches, so the
   larger map keeps the mottled, detailed look instead of reading as one flat
   green. A regression test samples real grass and checks the palette spread.
+- `E` is now the action key: it attacks the closest creature within reach with
+  a short cooldown, and will open chests or use stairs as those are added.
+  Sprinting moved to Shift, and the HUD gained a `slain N` counter.
+- Regression tests cover the E attack (range, nearest target, cooldown),
+  Shift sprint and deterministic creature placement in both engines.
 - Macro occupancy and the sky-top map are built in one top-down pass using
   byte-slice row tests; 16³ chunks are no longer built at startup (they are
   available on demand through `World.chunk_at`). The 56M-voxel default world

@@ -93,7 +93,7 @@
     <p id="status">Starting…</p>
     <div id="controls">
       <b>W A S D</b> move &nbsp; <b>Arrows</b> / drag look &nbsp; <b>Space</b> up &nbsp; <b>C</b> down<br>
-      <b>E</b> run &nbsp; <b>M</b> render mode &nbsp; <b>R</b> new seed &nbsp; <b>Q</b> pause
+      <b>Shift</b> run &nbsp; <b>E</b> act/attack &nbsp; <b>M</b> render mode &nbsp; <b>R</b> new seed &nbsp; <b>Q</b> pause
     </div>
     <form id="seedForm">
       <label for="seedInput">seed</label>
@@ -157,6 +157,10 @@
   var lookPitchV = 0;
   // Landmark indices reached, for the explored-site counter.
   var visitedSites = Object.create(null);
+  // Creatures defeated with E, plus a short cooldown so key auto-repeat does
+  // not clear a whole herd in one press.
+  var defeated = 0;
+  var lastAction = 0;
   var colorCache = new Map();
   var dragging = false;
   // The intro card is part of the experience: keep it up long enough to read
@@ -250,6 +254,8 @@
     lookYawV = 0;
     lookPitchV = 0;
     visitedSites = Object.create(null);
+    defeated = 0;
+    lastAction = 0;
     if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
     seed = nextSeed >>> 0;
     seedInput.value = String(seed);
@@ -421,13 +427,47 @@
       if (found === world.structures.length) here += " all";
     }
     if (nearest) here += " | " + nearest;
+    here += " | slain " + defeated;
     var left = " AC " + fps.toFixed(1) + "fps | seed " + seed + " | " + label +
       " | x" + Math.round(camera.x) + "/" + world.width +
       " y" + Math.round(camera.y) + " z" + Math.round(camera.z) +
       " | " + here + " | " + view.cols + "x" + view.rows;
-    var hint = "  WASD move | arrows look | Space/C fly | E run | M mode | R seed | Q pause";
+    var hint = "  WASD move | arrows look | Space/C fly | Shift run | " +
+      "E act/attack | M mode | R seed | Q pause";
     if ((left + hint).length <= view.cols) return left + hint;
     return left.length <= view.cols ? left : left.slice(0, view.cols);
+  }
+
+  // Return the index of the closest living creature within reach, or -1.
+  function nearestMob(now, reach) {
+    var best = -1, bestDist = reach;
+    var width = world.width, depth = world.depth, heights = world.heightMap;
+    for (var i = 0; i < world.mobs.length; i++) {
+      var mob = world.mobs[i];
+      if (mob.length > 6 && mob[6] <= 0) continue;
+      var angle = mob[4] + now * mob[3];
+      var x = mob[0] + Math.cos(angle) * mob[2];
+      var z = mob[1] + Math.sin(angle * 0.83) * mob[2] * 0.72;
+      var gx = Math.trunc(x), gz = Math.trunc(z);
+      if (gx < 0 || gx >= width || gz < 0 || gz >= depth) continue;
+      var y = heights[gx + width * gz] + 0.85;
+      var dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
+      var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    return best;
+  }
+
+  // E: attack a nearby creature, or interact with the nearest prop.
+  function action() {
+    var now = performance.now() / 1000;
+    if (now - lastAction < 0.28) return;
+    lastAction = now;
+    var index = nearestMob(now, 5.0);
+    if (index >= 0) {
+      world.mobs[index][6] = 0;
+      defeated += 1;
+    }
   }
 
   function drawHud() {
@@ -505,6 +545,10 @@
       loadWorld((Math.random() * 0xFFFFFFFF) >>> 0, false);
       return;
     }
+    if (k === "e") {
+      action();
+      return;
+    }
     held[k] = true;
   });
 
@@ -571,7 +615,7 @@
     var forward = (held.w ? 1 : 0) - (held.s ? 1 : 0);
     var strafe = (held.d ? 1 : 0) - (held.a ? 1 : 0);
     var vertical = (held.space ? 1 : 0) - ((held.c || held.x) ? 1 : 0);
-    camera.move(dt, forward, strafe, vertical, world, !!held.e);
+    camera.move(dt, forward, strafe, vertical, world, !!held.shift);
     var lookY = (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0);
     var lookP = (held.arrowup ? 1 : 0) - (held.arrowdown ? 1 : 0);
     var targetYaw = lookY * 1.45 * lookScale;
@@ -598,6 +642,15 @@
   }
 
   // ----------------------------------------------------------------- boot
+  // Small hook so the headless DOM test can drive the same action path as the
+  // keyboard. It has no effect on normal play.
+  globalThis.AC_TEST = {
+    getWorld: function () { return world; },
+    getCamera: function () { return camera; },
+    getDefeated: function () { return defeated; },
+    nearestMob: nearestMob,
+    action: action
+  };
   layout();
   loadWorld(seed, true);
   requestAnimationFrame(frame);
