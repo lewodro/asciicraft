@@ -50,12 +50,18 @@ function makeEl(id) {
       return { left: 0, top: 0, width: 640, height: 360 };
     };
   }
+  if (id === "joystick") {
+    el.getBoundingClientRect = function () {
+      return { left: 100, top: 600, width: 112, height: 112 };
+    };
+  }
   return el;
 }
 
 var ctx = makeCtx();
 var elements = {};
-["screen", "overlay", "status", "seedInput", "loadBtn", "resumeBtn", "seedForm"]
+["screen", "overlay", "status", "seedInput", "loadBtn", "resumeBtn", "seedForm",
+ "mobileControls", "joystick", "joystickKnob", "actBtn"]
   .forEach(function (id) { elements[id] = makeEl(id); });
 
 globalThis.document = {
@@ -326,6 +332,40 @@ if (!(cam.z < zBefore - 0.01)) {
   throw new Error("desktop click did not move the camera");
 }
 print("desktop click move ok");
+
+// --- mobile controls are declared touch-only, with a minimal action button
+if (src.indexOf("#mobileControls { display: none; }") < 0 ||
+    src.indexOf("@media (pointer: coarse)") < 0) {
+  throw new Error("mobile controls are not hidden on desktop");
+}
+if (!elements.joystick || !elements.actBtn || !elements.joystickKnob) {
+  throw new Error("mobile controls are missing");
+}
+print("mobile controls are touch-only");
+
+// --- the joystick drives the same axes as WASD
+var xBefore = cam.x;
+listeners["joystick:pointerdown"]({ pointerId: 7, clientX: 156, clientY: 656,
+  preventDefault: function () {} });
+listeners["joystick:pointermove"]({ pointerId: 7, clientX: 156, clientY: 600,
+  preventDefault: function () {} });
+pump(5);
+if (!(cam.x > xBefore + 0.01)) throw new Error("joystick did not move the camera");
+listeners["joystick:pointerup"]({ pointerId: 7, clientX: 156, clientY: 656,
+  preventDefault: function () {} });
+print("joystick move ok");
+
+// --- the single action button attacks, using the same cooldown as E
+var actX = Math.floor(cam.x) + 3, actZ = Math.floor(cam.z);
+cam.y = gw.heightMap[actX + gw.width * actZ] + 0.85;
+gw.mobs = [[actX, actZ, 0, 0, 0, 0, 1]];
+now += 300;
+var actBefore = AC_TEST.getDefeated();
+listeners["actBtn:pointerdown"]({ preventDefault: function () {} });
+if (AC_TEST.getDefeated() !== actBefore + 1) {
+  throw new Error("mobile action button did not attack");
+}
+print("mobile action button ok");
 
 // --- look + space + sprint
 dispatch("keydown", "ArrowRight");

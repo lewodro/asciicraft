@@ -28,7 +28,38 @@
   canvas {
     display: block;
     background: #06090e;
+    touch-action: none;
     box-shadow: 0 0 0 1px #16202b, 0 18px 70px rgba(0, 0, 0, 0.65);
+  }
+  /* Touch controls exist only on coarse-pointer devices.  Desktop and laptop
+     players get the keyboard and mouse, never a joystick or action button. */
+  #mobileControls { display: none; }
+  @media (pointer: coarse) {
+    #mobileControls {
+      display: block; position: fixed; inset: auto 0 0 0;
+      z-index: 5; pointer-events: none;
+      padding: 0 18px calc(16px + env(safe-area-inset-bottom, 0px));
+      display: flex; align-items: flex-end; justify-content: space-between;
+    }
+    #joystick {
+      pointer-events: auto; touch-action: none;
+      width: 112px; height: 112px; border-radius: 50%;
+      border: 1px solid #2b4257; background: rgba(10, 18, 26, 0.62);
+      position: relative;
+    }
+    #joystickKnob {
+      position: absolute; left: 50%; top: 50%;
+      width: 46px; height: 46px; margin: -23px 0 0 -23px;
+      border-radius: 50%; background: rgba(127, 214, 164, 0.55);
+      border: 1px solid #7fd6a4;
+    }
+    #actBtn {
+      pointer-events: auto; touch-action: none;
+      width: 76px; height: 76px; border-radius: 50%;
+      font-size: 20px; background: rgba(18, 40, 52, 0.82);
+      border-color: #4a7d96; color: #dff1fb;
+    }
+    #actBtn:active { background: #24485c; }
   }
   #overlay {
     position: fixed; inset: 0;
@@ -85,6 +116,10 @@
   <p style="padding:24px">ASCIICRAFT needs JavaScript to generate and draw the world.</p>
 </noscript>
 <div id="stage"><canvas id="screen" width="640" height="360"></canvas></div>
+<div id="mobileControls" aria-hidden="true">
+  <div id="joystick" aria-label="move"><div id="joystickKnob"></div></div>
+  <button id="actBtn" type="button" aria-label="attack or interact">E</button>
+</div>
 
 <div id="overlay">
   <div class="card">
@@ -129,6 +164,9 @@
   var loadBtn = document.getElementById("loadBtn");
   var resumeBtn = document.getElementById("resumeBtn");
   var seedForm = document.getElementById("seedForm");
+  var joystick = document.getElementById("joystick");
+  var joystickKnob = document.getElementById("joystickKnob");
+  var actBtn = document.getElementById("actBtn");
 
   var params = new URLSearchParams(location.search);
   var seed = parseInt(params.get("seed"), 10);
@@ -152,6 +190,10 @@
   var clickForward = 0;
   var clickStrafe = 0;
   var dragDistance = 0;
+  // Touch-only movement: the joystick feeds the same camera axes as WASD.
+  var touchForward = 0;
+  var touchStrafe = 0;
+  var joystickPointer = null;
   var paused = true;
   var generating = false;
   var lastTime = 0;
@@ -714,6 +756,50 @@
     camera.look(mx * 0.0019 * lookScale, -my * 0.00155 * lookScale);
   });
 
+  // ------------------------------------------------------- touch controls
+  function setJoystick(clientX, clientY) {
+    var rect = joystick.getBoundingClientRect();
+    var dx = (clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5);
+    var dy = (clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5);
+    var length = Math.sqrt(dx * dx + dy * dy);
+    if (length > 1) { dx /= length; dy /= length; }
+    touchStrafe = dx;
+    touchForward = -dy;
+    if (joystickKnob) {
+      joystickKnob.style.transform = "translate(" + (dx * 30).toFixed(1) +
+        "px," + (dy * 30).toFixed(1) + "px)";
+    }
+  }
+
+  function endJoystick(e) {
+    if (e.pointerId !== joystickPointer) return;
+    joystickPointer = null;
+    touchForward = 0;
+    touchStrafe = 0;
+    if (joystickKnob) joystickKnob.style.transform = "";
+  }
+
+  joystick.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    joystickPointer = e.pointerId;
+    if (joystick.setPointerCapture) joystick.setPointerCapture(e.pointerId);
+    setJoystick(e.clientX, e.clientY);
+  });
+  joystick.addEventListener("pointermove", function (e) {
+    if (e.pointerId !== joystickPointer) return;
+    e.preventDefault();
+    setJoystick(e.clientX, e.clientY);
+  });
+  joystick.addEventListener("pointerup", endJoystick);
+  joystick.addEventListener("pointercancel", endJoystick);
+  actBtn.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    if (!paused && world && !generating && beginAction()) performAction();
+  });
+  actBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+  });
+
   // --------------------------------------------------------------- resize
   var resizeTimer = 0;
   window.addEventListener("resize", function () {
@@ -750,6 +836,8 @@
     var forward = (held.w ? 1 : 0) - (held.s ? 1 : 0);
     var strafe = (held.d ? 1 : 0) - (held.a ? 1 : 0);
     var vertical = (held.space ? 1 : 0) - ((held.c || held.x) ? 1 : 0);
+    forward += touchForward;
+    strafe += touchStrafe;
     if (forward === 0 && strafe === 0 && now < clickMoveUntil) {
       forward = clickForward;
       strafe = clickStrafe;

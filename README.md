@@ -132,8 +132,8 @@ terminal reports modifier keys; `E` is always the action key.
 Web controls are the same, with mouse drag or arrow keys to look. A mouse click
 attacks a creature under the cursor, interacts with a chest or stairway under
 the cursor, or takes a short step toward wherever you clicked. `Q`/`Esc`
-pauses and reveals the seed box. Touch devices use the on-screen joystick and
-action button instead.
+pauses and reveals the seed box. Touch devices get a joystick for movement and
+a single `E` button for attack/interact; those controls stay hidden on desktop.
 
 ### Look sensitivity
 

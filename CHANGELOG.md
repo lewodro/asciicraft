@@ -47,6 +47,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 - Desktop mouse clicks are contextual: click a creature to attack it, a chest
   or stairway to interact, or empty space to take a short step that way. Touch
   pointers ignore the click path so they can use the mobile controls instead.
+- Touch-only mobile controls: a movement joystick and one attack/interact
+  button. They are hidden behind a coarse-pointer media query, so desktop and
+  laptop players never see on-screen movement or attack buttons.
 - Macro occupancy and the sky-top map are built in one top-down pass using
   byte-slice row tests; 16³ chunks are no longer built at startup (they are
   available on demand through `World.chunk_at`). The 56M-voxel default world
