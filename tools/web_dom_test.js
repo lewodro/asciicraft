@@ -46,6 +46,9 @@ function makeEl(id) {
   if (id === "screen") {
     el.getContext = function () { return ctx; };
     el.width = 640; el.height = 360;
+    el.getBoundingClientRect = function () {
+      return { left: 0, top: 0, width: 640, height: 360 };
+    };
   }
   return el;
 }
@@ -156,7 +159,16 @@ function dispatch(kind, key) {
   fn(ev);
 }
 
+function pointer(kind, x, y, type) {
+  var ev = { key: null, clientX: x, clientY: y, pointerId: 1,
+             pointerType: type || "mouse", preventDefault: function () {} };
+  var fn = listeners["screen:" + kind];
+  if (!fn) throw new Error("no canvas " + kind + " listener");
+  fn(ev);
+}
+
 function pump(frames) {
+
   for (var i = 0; i < frames; i++) {
     now += 16.7;
     var cbs = rafCallbacks.splice(0);
@@ -272,6 +284,48 @@ if (Math.abs(cam.x - homePos[0]) > 1e-6 ||
   throw new Error("the up-stair did not return to the surface");
 }
 print("E stairs ok");
+
+// --- desktop click: attack the creature under the cursor
+cam.yaw = Math.PI / 2;
+cam.pitch = 0;
+var tx = Math.floor(cam.x) + 3, tz = Math.floor(cam.z);
+var mx = tx + 3, mz = tz;
+cam.y = gw.heightMap[mx + gw.width * mz] + 0.85;
+cam.x = tx + 0.5;
+cam.z = mz;
+gw.stairs = [];
+gw.chests = [];
+gw.mobs = [[mx, mz, 0, 0, 0, 0, 1]];
+now += 300;
+var clickSlain = AC_TEST.getDefeated();
+pointer("pointerdown", 320, 180);
+pointer("pointerup", 320, 180);
+if (AC_TEST.getDefeated() !== clickSlain + 1) {
+  throw new Error("desktop click did not attack the creature under the cursor");
+}
+print("desktop click attack ok");
+
+// --- touch pointers do not trigger the desktop click path
+gw.mobs = [[mx, mz, 0, 0, 0, 0, 1]];
+now += 300;
+pointer("pointerdown", 320, 180, "touch");
+pointer("pointerup", 320, 180, "touch");
+if (AC_TEST.getDefeated() !== clickSlain + 1) {
+  throw new Error("touch pointer triggered a desktop click attack");
+}
+print("touch click ignored ok");
+
+// --- a click on empty space takes a short step in that direction
+gw.mobs = [];
+var zBefore = cam.z;
+now += 300;
+pointer("pointerdown", 600, 180);
+pointer("pointerup", 600, 180);
+pump(5);
+if (!(cam.z < zBefore - 0.01)) {
+  throw new Error("desktop click did not move the camera");
+}
+print("desktop click move ok");
 
 // --- look + space + sprint
 dispatch("keydown", "ArrowRight");

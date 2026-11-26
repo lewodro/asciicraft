@@ -44,6 +44,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
   Sprinting moved to Shift, and the HUD gained a `slain N` counter.
 - Regression tests cover the E attack (range, nearest target, cooldown),
   Shift sprint and deterministic creature placement in both engines.
+- Desktop mouse clicks are contextual: click a creature to attack it, a chest
+  or stairway to interact, or empty space to take a short step that way. Touch
+  pointers ignore the click path so they can use the mobile controls instead.
 - Macro occupancy and the sky-top map are built in one top-down pass using
   byte-slice row tests; 16³ chunks are no longer built at startup (they are
   available on demand through `World.chunk_at`). The 56M-voxel default world

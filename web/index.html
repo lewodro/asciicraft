@@ -92,8 +92,8 @@
     <p class="tag">a 1536 x 384 x 96 voxel world, rendered only with coloured ASCII</p>
     <p id="status">Starting…</p>
     <div id="controls">
-      <b>W A S D</b> move &nbsp; <b>Arrows</b> / drag look &nbsp; <b>Space</b> up &nbsp; <b>C</b> down<br>
-      <b>Shift</b> run &nbsp; <b>E</b> act/attack &nbsp; <b>M</b> render mode &nbsp; <b>R</b> new seed &nbsp; <b>Q</b> pause
+      <b>W A S D</b> / click move &nbsp; <b>Arrows</b> / drag look &nbsp; <b>Space</b> up &nbsp; <b>C</b> down<br>
+      <b>Shift</b> run &nbsp; <b>E</b> / click act &nbsp; <b>M</b> render mode &nbsp; <b>R</b> new seed &nbsp; <b>Q</b> pause
     </div>
     <form id="seedForm">
       <label for="seedInput">seed</label>
@@ -146,6 +146,12 @@
   var renderer = null;
   var view = null;
   var held = Object.create(null);
+  // Desktop click: attack/act on a target under the cursor, otherwise take a
+  // short step toward where the mouse was clicked.
+  var clickMoveUntil = 0;
+  var clickForward = 0;
+  var clickStrafe = 0;
+  var dragDistance = 0;
   var paused = true;
   var generating = false;
   var lastTime = 0;
@@ -436,8 +442,8 @@
       " | x" + Math.round(camera.x) + "/" + world.width +
       " y" + Math.round(camera.y) + " z" + Math.round(camera.z) +
       " | " + here + " | " + view.cols + "x" + view.rows;
-    var hint = "  WASD move | arrows look | Space/C fly | Shift run | " +
-      "E act/attack | M mode | R seed | Q pause";
+    var hint = "  WASD/click move | arrows look | Shift run | E/click act | " +
+      "M mode | R seed | Q pause";
     if ((left + hint).length <= view.cols) return left + hint;
     return left.length <= view.cols ? left : left.slice(0, view.cols);
   }
@@ -491,12 +497,18 @@
     return best;
   }
 
-  // E: attack a creature, use stairs, or open the nearest chest.
-  function action() {
+  // A short cooldown stops key auto-repeat (and rapid clicks) from doing the
+  // same action several times.
+  function beginAction() {
     var now = performance.now() / 1000;
-    if (now - lastAction < 0.28) return;
+    if (now - lastAction < 0.28) return false;
     lastAction = now;
-    var index = nearestMob(now, 5.0);
+    return true;
+  }
+
+  // Perform the nearest interaction; the caller owns the cooldown.
+  function performAction() {
+    var index = nearestMob(performance.now() / 1000, 5.0);
     if (index >= 0) {
       world.mobs[index][6] = 0;
       defeated += 1;
@@ -517,6 +529,73 @@
       opened += 1;
       return;
     }
+  }
+
+  // E: attack a creature, use stairs, or open the nearest chest.
+  function action() {
+    if (beginAction()) performAction();
+  }
+
+  function mobPosition(mob, now) {
+    if (mob.length > 6 && mob[6] <= 0) return null;
+    var angle = mob[4] + now * mob[3];
+    var x = mob[0] + Math.cos(angle) * mob[2];
+    var z = mob[1] + Math.sin(angle * 0.83) * mob[2] * 0.72;
+    var gx = Math.trunc(x), gz = Math.trunc(z);
+    if (gx < 0 || gx >= world.width || gz < 0 || gz >= world.depth) return null;
+    return [x, world.heightMap[gx + world.width * gz] + 0.85, z];
+  }
+
+  // Screen-space projection of a world point, in [-1, 1] device coordinates.
+  function projectPoint(x, y, z) {
+    var b = camera.basis();
+    var vx = x - camera.x, vy = y - camera.y, vz = z - camera.z;
+    var d = vx * b[0] + vy * b[1] + vz * b[2];
+    if (d <= 0.7) return null;
+    var tanH = Math.tan(camera.fov * 0.5);
+    var aspect = renderer.mode === "half" ? 1 : 2;
+    var tanV = tanH * (renderer.pixelHeight / renderer.width) * aspect;
+    var nx = (vx * b[3] + vy * b[4] + vz * b[5]) / (d * tanH);
+    var ny = -(vx * b[6] + vy * b[7] + vz * b[8]) / (d * tanV);
+    if (Math.abs(nx) > 1.5 || Math.abs(ny) > 1.5) return null;
+    return [nx, ny, d];
+  }
+
+  // Desktop click: attack a creature under the cursor, interact with a prop
+  // under the cursor, or take a short step in the clicked direction.
+  function clickAct(clientX, clientY) {
+    var rect = canvas.getBoundingClientRect();
+    var nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    var ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
+    var now = performance.now() / 1000;
+    for (var i = 0; i < world.mobs.length; i++) {
+      var pos = mobPosition(world.mobs[i], now);
+      if (!pos) continue;
+      var p = projectPoint(pos[0], pos[1], pos[2]);
+      if (!p || p[2] > 7) continue;
+      if (Math.abs(p[0] - nx) < 0.14 && Math.abs(p[1] - ny) < 0.16) {
+        if (beginAction()) {
+          world.mobs[i][6] = 0;
+          defeated += 1;
+        }
+        return true;
+      }
+    }
+    var props = world.stairs.concat(world.chests);
+    for (var k = 0; k < props.length; k++) {
+      var prop = props[k];
+      if (prop.length > 3 && prop[6] === undefined && prop[3] <= 0) continue;
+      var pp = projectPoint(prop[0], prop[1] + 0.5, prop[2]);
+      if (!pp || pp[2] > 5) continue;
+      if (Math.abs(pp[0] - nx) < 0.14 && Math.abs(pp[1] - ny) < 0.16) {
+        if (beginAction()) performAction();
+        return true;
+      }
+    }
+    clickForward = Math.max(-1, Math.min(1, -ny));
+    clickStrafe = Math.max(-1, Math.min(1, nx));
+    clickMoveUntil = performance.now() + 650;
+    return false;
   }
 
   function drawHud() {
@@ -612,20 +691,27 @@
     dragging = false;
   });
 
-  // Drag to look.
+  // Drag to look; a click without dragging acts or moves on desktop.  Touch
+  // pointers are ignored here so the mobile HUD buttons own those gestures.
   canvas.addEventListener("pointerdown", function (e) {
     dragging = true;
-    canvas.setPointerCapture(e.pointerId);
+    dragDistance = 0;
+    if (e.pointerType !== "touch") canvas.setPointerCapture(e.pointerId);
     canvas.style.cursor = "grabbing";
   });
   canvas.addEventListener("pointerup", function (e) {
     dragging = false;
     canvas.style.cursor = "default";
+    if (e.pointerType !== "touch" && dragDistance < 6 && !paused && world &&
+            !generating) {
+      clickAct(e.clientX, e.clientY);
+    }
   });
   canvas.addEventListener("pointermove", function (e) {
     if (!dragging || !camera || paused) return;
-    camera.look(e.movementX * 0.0019 * lookScale,
-                -e.movementY * 0.00155 * lookScale);
+    var mx = e.movementX || 0, my = e.movementY || 0;
+    dragDistance += Math.abs(mx) + Math.abs(my);
+    camera.look(mx * 0.0019 * lookScale, -my * 0.00155 * lookScale);
   });
 
   // --------------------------------------------------------------- resize
@@ -664,6 +750,10 @@
     var forward = (held.w ? 1 : 0) - (held.s ? 1 : 0);
     var strafe = (held.d ? 1 : 0) - (held.a ? 1 : 0);
     var vertical = (held.space ? 1 : 0) - ((held.c || held.x) ? 1 : 0);
+    if (forward === 0 && strafe === 0 && now < clickMoveUntil) {
+      forward = clickForward;
+      strafe = clickStrafe;
+    }
     camera.move(dt, forward, strafe, vertical, world, !!held.shift);
     var lookY = (held.arrowright ? 1 : 0) - (held.arrowleft ? 1 : 0);
     var lookP = (held.arrowup ? 1 : 0) - (held.arrowdown ? 1 : 0);
@@ -701,7 +791,9 @@
     nearestMob: nearestMob,
     nearestChest: nearestChest,
     nearestStair: nearestStair,
-    action: action
+    action: action,
+    clickAct: clickAct,
+    projectPoint: projectPoint
   };
   layout();
   loadWorld(seed, true);

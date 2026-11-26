@@ -129,8 +129,11 @@ leads down through two cave levels; the return stairs lead back out.
 `C`/`X` is the portable descend key. Shift running is available where the
 terminal reports modifier keys; `E` is always the action key.
 
-Web controls are the same, with mouse drag or arrow keys to look. `Q`/`Esc`
-pauses and reveals the seed box.
+Web controls are the same, with mouse drag or arrow keys to look. A mouse click
+attacks a creature under the cursor, interacts with a chest or stairway under
+the cursor, or takes a short step toward wherever you clicked. `Q`/`Esc`
+pauses and reveals the seed box. Touch devices use the on-screen joystick and
+action button instead.
 
 ### Look sensitivity
 
