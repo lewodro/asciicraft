@@ -284,6 +284,15 @@ class RaycastRenderer:
             base = (152 * cg, 104 * cg, 55 * cg)
             if band > 0.88:
                 base = (214, 178, 92)
+        elif block in (blocks.STAIRS_DOWN, blocks.STAIRS_UP):
+            # Glowing step chevrons mark the E portals in the dark.
+            step = math.sin((u * 8.0 + v * 8.0) * math.pi + grain * 1.2)
+            if block == blocks.STAIRS_DOWN:
+                base = (52 + step * 10.0, 170 + step * 18.0,
+                        176 + step * 14.0)
+            else:
+                base = (198 + step * 12.0, 142 + step * 14.0,
+                        58 + step * 8.0)
         elif block == blocks.WOOD:
             if ny:
                 rr = math.hypot(u - 0.5, v - 0.5)

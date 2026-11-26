@@ -13,15 +13,16 @@
   // ---------------------------------------------------------------- blocks
   var AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, WATER = 4,
       WOOD = 5, LEAVES = 6, SAND = 7, SNOW = 8, PLANK = 9, CACTUS = 10,
-      ORE = 11, CHEST = 12;
+      ORE = 11, CHEST = 12, STAIRS_DOWN = 13, STAIRS_UP = 14;
 
   // Surface biomes; mirrors world.py.
   var BIOME_PLAINS = 0, BIOME_FOREST = 1, BIOME_SAVANNA = 2, BIOME_DESERT = 3;
   var BIOME_NAMES = ["plains", "forest", "savanna", "desert"];
   var BIOME_STRIDE = 4;
 
-  var OCCLUDERS = new Uint8Array(13);
-  [GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS, ORE, CHEST].forEach(function (b) { OCCLUDERS[b] = 1; });
+  var OCCLUDERS = new Uint8Array(15);
+  [GRASS, DIRT, STONE, WOOD, SAND, SNOW, PLANK, CACTUS, ORE, CHEST,
+   STAIRS_DOWN, STAIRS_UP].forEach(function (b) { OCCLUDERS[b] = 1; });
 
   var FACE_LIGHT = {
     "0,1,0": 1.00, "0,-1,0": 0.44,
@@ -231,6 +232,7 @@
     this.skyIslands = [];
     this.mobs = [];
     this.chests = [];
+    this.stairs = [];
     this.spawn = [this.width * 0.5, this.height * 0.72, this.depth * 0.5, 0, 0];
     this.macro = new Uint8Array(0);
     this.macroDims = [1, 1, 1];
@@ -440,12 +442,93 @@
     placeStructures(this, rng);
     placeSkyIslands(this, rng);
     placeMobs(this);
-    this.buildMacro();
     this.spawn = chooseSpawn(this);
+    placeStairs(this);
+    this.buildMacro();
     var ended = (typeof performance !== "undefined") ? performance.now() : Date.now();
     this.genTime = (ended - started) / 1000;
     return this;
   };
+
+  function placeStairs(world) {
+    var width = world.width, depth = world.depth, height = world.height;
+    var grid = world.grid, heights = world.heightMap, sea = world.seaLevel;
+    var stairs = world.stairs;
+    var sx = Math.trunc(world.spawn[0]), sz = Math.trunc(world.spawn[2]);
+
+    function carve(x, z, top, bottom) {
+      for (var y = bottom + 1; y < top; y++) {
+        var i = x + width * (z + depth * y);
+        if (grid[i] !== CHEST) grid[i] = AIR;
+      }
+      for (var dz = -1; dz <= 1; dz++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var xx = x + dx, zz = z + dz;
+          if (xx < 2 || xx >= width - 2 || zz < 2 || zz >= depth - 2) continue;
+          var fi = xx + width * (zz + depth * (bottom - 1));
+          if (grid[fi] !== CHEST) grid[fi] = STONE;
+          for (var yy = bottom; yy <= bottom + 1; yy++) {
+            var ii = xx + width * (zz + depth * yy);
+            if (grid[ii] !== CHEST) grid[ii] = AIR;
+          }
+        }
+      }
+    }
+
+    function portal(x, z, top, bottom, kind) {
+      grid[x + width * (z + depth * top)] = kind;
+      stairs.push([x, top, z, x + 0.5, bottom + 1.7, z + 0.5, kind]);
+    }
+
+    var entrance = null;
+    for (var radius = 0; radius < 18 && !entrance; radius++) {
+      for (var dz = -radius; dz <= radius && !entrance; dz++) {
+        for (var dx = -radius; dx <= radius; dx++) {
+          if (radius && Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
+          var x = sx + dx, z = sz + dz;
+          if (x < 8 || x >= width - 8 || z < 8 || z >= depth - 8) continue;
+          var h = heights[x + width * z];
+          if (h <= sea + 2 || h >= height - 24) continue;
+          var surface = grid[x + width * (z + depth * h)];
+          if (surface !== GRASS && surface !== DIRT && surface !== SAND &&
+              surface !== SNOW && surface !== PLANK) continue;
+          if (world.columnTop(x, z) !== h) continue;
+          var y1 = Math.max(11, h - 18);
+          var y2 = Math.max(6, y1 - 16);
+          if (y1 - y2 < 8) continue;
+          var occupied = false;
+          for (var k = 0; k < 3; k++) {
+            var yy2 = [h, y1, y2][k];
+            if (grid[x + width * (z + depth * yy2)] === CHEST) occupied = true;
+          }
+          if (occupied) continue;
+          entrance = [x, z, h, y1, y2];
+          break;
+        }
+      }
+    }
+    if (!entrance) return;
+
+    var ex = entrance[0], ez = entrance[1], eh = entrance[2];
+    var ey1 = entrance[3], ey2 = entrance[4];
+    carve(ex, ez, eh, ey1);
+
+    var x2 = ex + 8 < width ? ex + 6 : ex - 6;
+    var z2 = ez;
+    for (var xx2 = Math.min(ex, x2); xx2 <= Math.max(ex, x2); xx2++) {
+      for (var sy = ey1; sy <= ey1 + 1; sy++) {
+        var si = xx2 + width * (z2 + depth * sy);
+        if (grid[si] !== CHEST) grid[si] = AIR;
+      }
+    }
+    carve(x2, z2, ey1, ey2);
+
+    // Portals go in last so no carving can erase a stair block.
+    portal(ex, ez, eh, ey1, STAIRS_DOWN);
+    portal(ex, ez, ey1, eh, STAIRS_UP);
+    portal(x2, z2, ey1, ey2, STAIRS_DOWN);
+    portal(x2, z2, ey2, ey1, STAIRS_UP);
+  }
 
   function placeChests(world) {
     var width = world.width, depth = world.depth, height = world.height;
@@ -1161,6 +1244,13 @@
       var cg = 0.84 + grain * 0.20 + (ny > 0 ? 0.12 : 0);
       r = 152 * cg; g = 104 * cg; b = 55 * cg;
       if (band > 0.88) { r = 214; g = 178; b = 92; }
+    } else if (block === STAIRS_DOWN || block === STAIRS_UP) {
+      var stepChevron = Math.sin((u * 8 + v * 8) * Math.PI + grain * 1.2);
+      if (block === STAIRS_DOWN) {
+        r = 52 + stepChevron * 10; g = 170 + stepChevron * 18; b = 176 + stepChevron * 14;
+      } else {
+        r = 198 + stepChevron * 12; g = 142 + stepChevron * 14; b = 58 + stepChevron * 8;
+      }
     } else if (block === WOOD) {
       if (ny) {
         var rr = Math.hypot(u - 0.5, v - 0.5);
@@ -1514,6 +1604,7 @@
     AIR: AIR, GRASS: GRASS, DIRT: DIRT, STONE: STONE, WATER: WATER,
     WOOD: WOOD, LEAVES: LEAVES, SAND: SAND, SNOW: SNOW, PLANK: PLANK,
     CACTUS: CACTUS, ORE: ORE, CHEST: CHEST,
+    STAIRS_DOWN: STAIRS_DOWN, STAIRS_UP: STAIRS_UP,
     BIOME_PLAINS: BIOME_PLAINS, BIOME_FOREST: BIOME_FOREST,
     BIOME_SAVANNA: BIOME_SAVANNA, BIOME_DESERT: BIOME_DESERT,
     BIOME_NAMES: BIOME_NAMES,

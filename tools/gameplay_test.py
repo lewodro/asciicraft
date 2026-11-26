@@ -30,9 +30,12 @@ def _rig(world: World, x: int, z: int):
     rig.world = world
     rig.camera = Camera(x + 0.5, ground + 0.85, z + 0.5)
     rig.defeated = 0
+    rig.opened = 0
     rig.last_action = 0.0
     rig._nearest_mob = types.MethodType(Game._nearest_mob, rig)
     rig._nearest_chest = types.MethodType(Game._nearest_chest, rig)
+    rig._nearest_stair = types.MethodType(Game._nearest_stair, rig)
+    rig._use_stair = types.MethodType(Game._use_stair, rig)
     rig._action = types.MethodType(Game._action, rig)
     return rig
 
@@ -54,6 +57,7 @@ def main() -> int:
     world = World(1337, 256, 128, 80).generate()
     reference_mobs = [list(m) for m in world.mobs]
     reference_chests = [list(c) for c in world.chests]
+    reference_stairs = [list(s) for s in world.stairs]
     x, z = _flat_spot(world)
     rig = _rig(world, x, z)
     cam = rig.camera
@@ -101,6 +105,27 @@ def main() -> int:
     if rig.opened != 1 or chest[3] != 0.0 or far_chest[3] != 1.0:
         raise AssertionError("E did not open the nearest chest")
 
+    # Stairs take priority over a chest and teleport to their linked landing;
+    # the up-stair at the landing leads back out.
+    home = (cam.x, cam.y, cam.z)
+    down = [home[0], home[1] - 0.5, home[2], 100.5, 20.7, 200.5, 13.0]
+    up = [100.5, 20.0, 200.5, home[0], home[1], home[2], 14.0]
+    world.stairs = [up, down]
+    chest2 = [home[0], home[1] - 0.5, home[2], 1.0]
+    world.chests = [chest2]
+    rig.last_action = 0.0
+    rig._action(300.0)
+    if (abs(cam.x - 100.5) > 1e-6 or abs(cam.y - 20.7) > 1e-6
+            or abs(cam.z - 200.5) > 1e-6):
+        raise AssertionError("E did not descend the stairs")
+    if chest2[3] != 1.0:
+        raise AssertionError("stairs should win over a chest at the same spot")
+    rig.last_action = 0.0
+    rig._action(301.0)
+    if (abs(cam.x - home[0]) > 1e-6 or abs(cam.y - home[1]) > 1e-6
+            or abs(cam.z - home[2]) > 1e-6):
+        raise AssertionError("the up-stair did not return to the surface")
+
     # Shift runs; E is an action key and must not report sprint.
     kb = Keyboard()
     kb.press("e", 10.0)
@@ -112,18 +137,24 @@ def main() -> int:
 
     # Homes are a pure function of the seed, so both engines agree.
     from voxelterm import blocks
-    grid_chests = sum(1 for v in world.grid if v == blocks.CHEST)
+    again = World(1337, 256, 128, 80).generate()
+    grid_chests = sum(1 for v in again.grid if v == blocks.CHEST)
+    grid_stairs = sum(1 for v in again.grid
+                      if v in (blocks.STAIRS_DOWN, blocks.STAIRS_UP))
     if grid_chests != len(reference_chests) or not reference_chests:
         raise AssertionError("chest blocks and chest list disagree")
+    if grid_stairs != len(reference_stairs) or not reference_stairs:
+        raise AssertionError("stair blocks and portal list disagree")
 
-    again = World(1337, 256, 128, 80).generate()
-    if again.mobs != reference_mobs or again.chests != reference_chests:
-        raise AssertionError("mob homes or chest placement are not deterministic")
+    if (again.mobs != reference_mobs or again.chests != reference_chests
+            or again.stairs != reference_stairs):
+        raise AssertionError("mob, chest or stair placement is not deterministic")
     if not reference_mobs:
         raise AssertionError("no creatures were placed")
 
     print(f"OK: {len(reference_mobs)} creatures, {len(reference_chests)} chests, "
-          "E attack/chest priority/cooldown and Shift sprint verified")
+          f"{len(reference_stairs)} stair portals, E priority/cooldown and "
+          "Shift sprint verified")
     return 0
 
 

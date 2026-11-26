@@ -211,7 +211,7 @@ class World:
         "seed", "width", "depth", "height", "sea_level",
         "grid", "height_map", "chunks", "spawn", "generation_time",
         "macro", "macro_dims", "macro_size", "macro_top", "timings",
-        "biomes", "structures", "sky_islands", "mobs", "chests",
+        "biomes", "structures", "sky_islands", "mobs", "chests", "stairs",
     )
 
     def __init__(self, seed: int,
@@ -239,6 +239,9 @@ class World:
         self.mobs: list[list[float]] = []
         # [x, y, z, open] for treasure chests hidden in cave pockets.
         self.chests: list[list[float]] = []
+        # [x, y, z, dest_x, dest_y, dest_z, kind] for E portals; kind is
+        # STAIRS_DOWN or STAIRS_UP and decides which way the portal goes.
+        self.stairs: list[list[float]] = []
 
     # ------------------------------------------------------------------ access
     def index(self, x: int, y: int, z: int) -> int:
@@ -491,13 +494,22 @@ class World:
         self.timings["mobs"] = time.perf_counter() - mark
         mark = time.perf_counter()
 
-        # 6. Build the coarse occupancy and sky-top pyramids used to skip
-        #    empty air in the DDA.  Chunks are built on demand by chunk_at().
+        self.spawn = self._choose_spawn()
+        self.timings["spawn"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
+        # 6. A cave entrance and two descending levels near the spawn, with
+        #    E portals so the player can reach the buried chests and climb out.
+        self._place_stairs()
+        self.timings["stairs"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
+        # 7. Build the coarse occupancy and sky-top pyramids used to skip
+        #    empty air in the DDA.  Built last so stair shafts are included.
+        #    Chunks are built on demand by chunk_at().
         self._build_macro()
         self.timings["macro"] = time.perf_counter() - mark
         mark = time.perf_counter()
-        self.spawn = self._choose_spawn()
-        self.timings["spawn"] = time.perf_counter() - mark
         self.generation_time = time.perf_counter() - started
         return self
 
@@ -616,6 +628,103 @@ class World:
             paint(x, z, y, rx, rz, thickness)
             if rx >= 8 and rng.random() < 0.65:
                 grow_tree(x, z, y + 2)
+
+    def _place_stairs(self) -> None:
+        """Build a two-level cave system with E portals near the spawn.
+
+        A surface stairwell drops into a chamber, a short tunnel leads to a
+        second stairwell dropping deeper, and each landing has an up-stair back
+        toward the surface.  The layout is a pure function of the spawn and the
+        voxel grid, so the browser build produces the exact same portals.
+        """
+        width, depth, height = self.width, self.depth, self.height
+        grid = self.grid
+        heights = self.height_map
+        sea = self.sea_level
+        stairs = self.stairs
+        sx, sz = int(self.spawn[0]), int(self.spawn[2])
+
+        def carve(x: int, z: int, top: int, bottom: int) -> None:
+            for y in range(bottom + 1, top):
+                i = x + width * (z + depth * y)
+                if grid[i] != blocks.CHEST:
+                    grid[i] = blocks.AIR
+            for dz in range(-1, 2):
+                for dx in range(-1, 2):
+                    xx, zz = x + dx, z + dz
+                    if not (2 <= xx < width - 2 and 2 <= zz < depth - 2):
+                        continue
+                    fi = xx + width * (zz + depth * (bottom - 1))
+                    if grid[fi] != blocks.CHEST:
+                        grid[fi] = blocks.STONE
+                    for y in (bottom, bottom + 1):
+                        i = xx + width * (zz + depth * y)
+                        if grid[i] != blocks.CHEST:
+                            grid[i] = blocks.AIR
+
+        def portal(x: int, z: int, top: int, bottom: int,
+                   kind: int) -> None:
+            grid[x + width * (z + depth * top)] = kind
+            dest = (x + 0.5, bottom + 1.7, z + 0.5)
+            stairs.append([float(x), float(top), float(z),
+                           dest[0], dest[1], dest[2], float(kind)])
+
+        entrance = None
+        for radius in range(0, 18):
+            for dz in range(-radius, radius + 1):
+                for dx in range(-radius, radius + 1):
+                    if radius and max(abs(dx), abs(dz)) != radius:
+                        continue
+                    x, z = sx + dx, sz + dz
+                    if not (8 <= x < width - 8 and 8 <= z < depth - 8):
+                        continue
+                    h = heights[x + width * z]
+                    if h <= sea + 2 or h >= height - 24:
+                        continue
+                    surface = grid[x + width * (z + depth * h)]
+                    if surface not in (blocks.GRASS, blocks.DIRT, blocks.SAND,
+                                       blocks.SNOW, blocks.PLANK):
+                        continue
+                    if self.column_top(x, z) != h:
+                        continue
+                    y1 = max(11, h - 18)
+                    y2 = max(6, y1 - 16)
+                    if y1 - y2 < 8:
+                        continue
+                    occupied = False
+                    for y in (h, y1, y2):
+                        if grid[x + width * (z + depth * y)] == blocks.CHEST:
+                            occupied = True
+                    if occupied:
+                        continue
+                    entrance = (x, z, h, y1, y2)
+                    break
+                if entrance:
+                    break
+            if entrance:
+                break
+        if entrance is None:
+            return
+
+        x, z, h, y1, y2 = entrance
+        carve(x, z, h, y1)
+
+        # A short corridor at the first landing leads to the deeper shaft, so
+        # arriving players have to walk to it instead of bouncing on one tile.
+        x2 = x + 6 if x + 8 < width else x - 6
+        z2 = z
+        for xx in range(min(x, x2), max(x, x2) + 1):
+            for y in (y1, y1 + 1):
+                i = xx + width * (z2 + depth * y)
+                if grid[i] != blocks.CHEST:
+                    grid[i] = blocks.AIR
+        carve(x2, z2, y1, y2)
+
+        # Portals go in last so no carving can erase a stair block.
+        portal(x, z, h, y1, blocks.STAIRS_DOWN)
+        portal(x, z, y1, h, blocks.STAIRS_UP)
+        portal(x2, z2, y1, y2, blocks.STAIRS_DOWN)
+        portal(x2, z2, y2, y1, blocks.STAIRS_UP)
 
     def _place_chests(self) -> None:
         """Hide sparse treasure chests in cave pockets on solid floors."""

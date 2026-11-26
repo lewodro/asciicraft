@@ -429,6 +429,7 @@
       if (found === world.structures.length) here += " all";
     }
     if (nearest) here += " | " + nearest;
+    if (nearestStair(3.0) >= 0) here += " | E stairs";
     here += " | slain " + defeated + " | loot " + opened + "/" +
       world.chests.length;
     var left = " AC " + fps.toFixed(1) + "fps | seed " + seed + " | " + label +
@@ -476,7 +477,21 @@
     return best;
   }
 
-  // E: attack a nearby creature, or open the nearest chest.
+  // Index of the closest stair portal within reach, or -1.
+  function nearestStair(reach) {
+    var best = -1, bestDist = reach;
+    for (var i = 0; i < world.stairs.length; i++) {
+      var st = world.stairs[i];
+      var dx = st[0] - camera.x;
+      var dy = st[1] + 0.5 - camera.y;
+      var dz = st[2] - camera.z;
+      var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    return best;
+  }
+
+  // E: attack a creature, use stairs, or open the nearest chest.
   function action() {
     var now = performance.now() / 1000;
     if (now - lastAction < 0.28) return;
@@ -485,6 +500,15 @@
     if (index >= 0) {
       world.mobs[index][6] = 0;
       defeated += 1;
+      return;
+    }
+    var stair = nearestStair(3.0);
+    if (stair >= 0) {
+      var st = world.stairs[stair];
+      camera.x = st[3];
+      camera.y = st[4];
+      camera.z = st[5];
+      camera.vx = camera.vy = camera.vz = 0;
       return;
     }
     var chest = nearestChest(3.5);
@@ -676,6 +700,7 @@
     getOpened: function () { return opened; },
     nearestMob: nearestMob,
     nearestChest: nearestChest,
+    nearestStair: nearestStair,
     action: action
   };
   layout();

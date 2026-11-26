@@ -220,6 +220,8 @@ class Game:
                 here += " all"
         if nearest is not None:
             here += f" | {nearest}"
+        if self._nearest_stair(3.0) is not None:
+            here += " | E stairs"
         left = (f" AC {self.fps:4.1f}fps | seed {self.seed} | {mode} | "
                 f"x{cam.x:.0f}/{world.width} y{cam.y:.0f} z{cam.z:.0f} | "
                 f"{here} | {self.width}x{self.cell_height} | {workers}w")
@@ -331,8 +333,31 @@ class Game:
                 best = index
         return best
 
+    def _nearest_stair(self, reach: float):
+        """Index of the closest stair portal within reach, if any."""
+        cam = self.camera
+        best = None
+        best_dist = reach
+        for index, stair in enumerate(self.world.stairs):
+            dist = math.sqrt((stair[0] - cam.x) ** 2
+                             + (stair[1] + 0.5 - cam.y) ** 2
+                             + (stair[2] - cam.z) ** 2)
+            if dist < best_dist:
+                best_dist = dist
+                best = index
+        return best
+
+    def _use_stair(self, index: int) -> None:
+        """Teleport to a stair's linked landing and stop dead in the air."""
+        stair = self.world.stairs[index]
+        cam = self.camera
+        cam.x = stair[3]
+        cam.y = stair[4]
+        cam.z = stair[5]
+        cam.vx = cam.vy = cam.vz = 0.0
+
     def _action(self, now: float) -> None:
-        """E: attack a nearby creature, or open the nearest chest."""
+        """E: attack a creature, use stairs, or open the nearest chest."""
         if now - self.last_action < 0.28:
             return
         self.last_action = now
@@ -340,6 +365,10 @@ class Game:
         if index is not None:
             self.world.mobs[index][6] = 0.0
             self.defeated += 1
+            return
+        stair = self._nearest_stair(3.0)
+        if stair is not None:
+            self._use_stair(stair)
             return
         chest = self._nearest_chest(3.5)
         if chest is not None:

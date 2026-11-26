@@ -62,6 +62,7 @@ print(JSON.stringify({
   skyIslands: world.skyIslands,
   mobs: world.mobs,
   chests: world.chests,
+  stairs: world.stairs,
   charKinds: Object.keys(counts).length,
   topChars: Object.keys(counts).sort(function (a, b) {
     return counts[b] - counts[a];

@@ -19,6 +19,9 @@ All notable changes to ASCIICRAFT are recorded here. The format follows
 - Treasure chests hidden on cave floors, with deterministic placement mirrored
   in both engines. `E` opens the nearest chest when no creature is in reach;
   the HUD tracks how many have been looted.
+- A two-level cave system near spawn: glowing down/up stairways teleport with
+  the same `E` key, with a HUD hint when one is within reach. The layout is
+  mirrored in the browser engine and covered by the gameplay regressions.
 - Four surface biomes — plains, forest, savanna and desert — driven by a
   low-frequency heat/moisture map. Biomes tint the grass and control tree and
   cactus density.

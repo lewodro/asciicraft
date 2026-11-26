@@ -112,6 +112,10 @@ def main() -> int:
     py_chests = [[float(v) for v in c] for c in world.chests]
     if js_chests != py_chests:
         world_failures.append("chest placement differs")
+    js_stairs = [[float(v) for v in st] for st in js["stairs"]]
+    py_stairs = [[float(v) for v in st] for st in world.stairs]
+    if js_stairs != py_stairs:
+        world_failures.append("stair portals differ")
     failures.extend(world_failures)
     spawn = tuple(round(v, 6) for v in js["spawn"])
     py_spawn = tuple(round(v, 6) for v in world.spawn)

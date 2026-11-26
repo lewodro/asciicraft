@@ -38,8 +38,8 @@ printable characters and ANSI colour codes.
 - Hills, lakes, beaches, caves, forests and snow-capped ridges, split into
   plains, forest, savanna and desert biomes
 - Cabins and ruins to find, with cacti in the dunes, grassy sky islands
-  floating above the landscape, small creatures wandering the ground, and
-  treasure chests hidden in the caves
+  floating above the landscape, small creatures wandering the ground, treasure
+  chests hidden in the caves, and stairways down into two cave levels
 - Truecolor ASCII with directional face lighting, ambient occlusion, procedural
   grain, animated water and distance fog
 - Terminal build in **pure Python** (standard library only) and a matching
@@ -112,7 +112,7 @@ them are in [`assets/README.md`](assets/README.md).
 | `Space` | fly up |
 | `C` or `X` | fly down |
 | `Shift` | sprint (1.8×) |
-| `E` | act: attack the nearest creature, or open a nearby chest (later: use stairs) |
+| `E` | act: attack a creature, use stairs, or open a nearby chest |
 | `M` | cycle `ascii-color → half → ascii-mono` |
 | `R` | generate a new random world |
 | `[` `]` | lower / raise render quality |
@@ -121,8 +121,10 @@ them are in [`assets/README.md`](assets/README.md).
 The status line reports the biome under the camera and your height above local
 ground, names the nearest cabin or ruin with a distance and compass letter, and
 counts the sites you have reached (`sites 3/12`), the creatures you have
-defeated (`slain 4`) and the chests you have opened (`loot 2/67`). Walking
-within 14 metres of a landmark marks it as explored for the current seed.
+defeated (`slain 4`), the chests you have opened (`loot 2/67`) and an `E stairs`
+hint when you are standing on a stairway. Walking within 14 metres of a
+landmark marks it as explored for the current seed. The entrance near spawn
+leads down through two cave levels; the return stairs lead back out.
 
 `C`/`X` is the portable descend key. Shift running is available where the
 terminal reports modifier keys; `E` is always the action key.

@@ -248,6 +248,31 @@ if (AC_TEST.getOpened() !== lootBefore + 1 || chest[3] !== 0) {
 if (farChest[3] !== 1) throw new Error("E opened a distant chest");
 print("E chest ok: loot", AC_TEST.getOpened());
 
+// --- E uses stairs, and the up-stair at the landing leads back
+var homePos = [cam.x, cam.y, cam.z];
+var cavePos = [homePos[0] + 20, homePos[1] - 15, homePos[2] + 5];
+gw.stairs = [
+  [cavePos[0], cavePos[1] - 0.5, cavePos[2],
+   homePos[0], homePos[1], homePos[2], 14],
+  [homePos[0], homePos[1] - 0.5, homePos[2],
+   cavePos[0], cavePos[1], cavePos[2], 13]
+];
+now += 300;
+dispatch("keydown", "e");
+if (Math.abs(cam.x - cavePos[0]) > 1e-6 ||
+    Math.abs(cam.y - cavePos[1]) > 1e-6 ||
+    Math.abs(cam.z - cavePos[2]) > 1e-6) {
+  throw new Error("E did not descend the stairs");
+}
+now += 300;
+dispatch("keydown", "e");
+if (Math.abs(cam.x - homePos[0]) > 1e-6 ||
+    Math.abs(cam.y - homePos[1]) > 1e-6 ||
+    Math.abs(cam.z - homePos[2]) > 1e-6) {
+  throw new Error("the up-stair did not return to the surface");
+}
+print("E stairs ok");
+
 // --- look + space + sprint
 dispatch("keydown", "ArrowRight");
 dispatch("keydown", "Space");
