@@ -60,6 +60,7 @@ print(JSON.stringify({
   biomeLen: world.biomes.length,
   structureCount: world.structures.length,
   skyIslands: world.skyIslands,
+  mobs: world.mobs,
   charKinds: Object.keys(counts).length,
   topChars: Object.keys(counts).sort(function (a, b) {
     return counts[b] - counts[a];

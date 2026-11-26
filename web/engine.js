@@ -28,6 +28,8 @@
     "1,0,0": 0.70, "-1,0,0": 0.65,
     "0,0,1": 0.88, "0,0,-1": 0.81
   };
+  // Grazer green, boar brown, beetle blue; mirrors raycaster.py.
+  var MOB_COLORS = [[92, 196, 96], [176, 116, 66], [70, 150, 170]];
   // Final grade applied to lit surfaces, before fog. Mirrors raycaster.py.
   var GRADE_EXPOSURE = 1.18, GRADE_SATURATION = 1.12;
 
@@ -227,6 +229,7 @@
     this.biomes = new Uint8Array(this.width * this.depth);
     this.structures = [];
     this.skyIslands = [];
+    this.mobs = [];
     this.spawn = [this.width * 0.5, this.height * 0.72, this.depth * 0.5, 0, 0];
     this.macro = new Uint8Array(0);
     this.macroDims = [1, 1, 1];
@@ -434,6 +437,7 @@
 
     placeStructures(this, rng);
     placeSkyIslands(this, rng);
+    placeMobs(this);
     this.buildMacro();
     this.spawn = chooseSpawn(this);
     var ended = (typeof performance !== "undefined") ? performance.now() : Date.now();
@@ -625,6 +629,34 @@
       if (overlaps) continue;
       paint(x, z, y, rx, rz, thickness);
       if (rx >= 8 && rng.random() < 0.65) growTree(x, z, y + 2);
+    }
+  }
+
+  function placeMobs(world) {
+    var width = world.width, depth = world.depth, height = world.height;
+    var heights = world.heightMap, sea = world.seaLevel, mobs = world.mobs;
+    var target = Math.max(12, Math.floor(width * depth / 6000));
+    var offsets = [[3, 0], [-3, 0], [0, 3], [0, -3]];
+    for (var attempt = 0; attempt < target * 3; attempt++) {
+      if (mobs.length >= target) break;
+      var x = 24 + ((attempt * 7919 + 104729) % (width - 48));
+      var z = 24 + ((attempt * 6271 + 8191) % (depth - 48));
+      var h = heights[x + width * z];
+      if (h <= sea + 1 || h >= height - 7) continue;
+      var flat = true;
+      for (var k = 0; k < offsets.length; k++) {
+        var ox = offsets[k][0], oz = offsets[k][1];
+        if (Math.abs(heights[(x + ox) + width * (z + oz)] - h) > 3) {
+          flat = false;
+          break;
+        }
+      }
+      if (!flat) continue;
+      var kind = attempt % 3;
+      var radius = 2 + (attempt % 4);
+      var speed = 0.12 + (attempt % 5) * 0.04;
+      var phase = (attempt * 1.7) % 6.283185307179586;
+      mobs.push([x, z, radius, speed, phase, kind, 1]);
     }
   }
 
@@ -1361,7 +1393,66 @@
       }
       pixels[i] = (clampByte(r) << 16) | (clampByte(g) << 8) | clampByte(bl);
     }
+    this._drawMobs(pixels, t);
     return pixels;
+  };
+
+  Renderer.prototype._drawMobs = function (pixels, t) {
+    var mobs = this.world.mobs;
+    if (!mobs.length) return;
+    var cam = this.camera;
+    var b = cam.basis();
+    var fx = b[0], fy = b[1], fz = b[2];
+    var rx = b[3], ry = b[4], rz = b[5];
+    var ux = b[6], uy = b[7], uz = b[8];
+    var ox = cam.x, oy = cam.y, oz = cam.z;
+    var pw = this.width, ph = this.pixelHeight;
+    var tanH = Math.tan(cam.fov * 0.5);
+    var aspect = this.mode === "half" ? 1 : 2;
+    var tanV = tanH * (ph / pw) * aspect;
+    var xScale = pw * 0.5 / tanH, yScale = ph * 0.5 / tanV;
+    var world = this.world, width = world.width, depth = world.depth;
+    var sea = world.seaLevel, heights = world.heightMap;
+    var hit = this._hit, rgb = this._rgb;
+    for (var e = 0; e < mobs.length; e++) {
+      var mob = mobs[e];
+      if (mob.length > 6 && mob[6] <= 0) continue;
+      var angle = mob[4] + t * mob[3];
+      var ex = mob[0] + Math.cos(angle) * mob[2];
+      var ez = mob[1] + Math.sin(angle * 0.83) * mob[2] * 0.72;
+      var gx = Math.trunc(ex), gz = Math.trunc(ez);
+      if (gx < 0 || gx >= width || gz < 0 || gz >= depth) continue;
+      var ground = heights[gx + width * gz];
+      if (ground <= sea + 1) continue;
+      var ey = ground + 0.85;
+      var vx = ex - ox, vy = ey - oy, vz = ez - oz;
+      var dist = vx * fx + vy * fy + vz * fz;
+      if (dist < 1) continue;
+      var ix = Math.trunc(pw * 0.5 + (vx * rx + vy * ry + vz * rz) / dist * xScale);
+      var iy = Math.trunc(ph * 0.5 - (vx * ux + vy * uy + vz * uz) / dist * yScale);
+      if (ix < 0 || ix >= pw || iy < 0 || iy >= ph) continue;
+      var len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      if (len < 0.001 || len > 90) continue;
+      var rdx = vx / len, rdy = vy / len, rdz = vz / len;
+      if (this._trace(ox, oy, oz, rdx, rdy, rdz, hit) && hit[7] < len - 0.7) continue;
+      var size = 0.40 * xScale / dist;
+      var n = size < 1.6 ? 1 : 2;
+      var fog = 1 - Math.exp(-Math.pow(len / FOG_DISTANCE, 2));
+      this._sky(rdx, rdy, rdz, rgb);
+      var color = MOB_COLORS[mob[5] % MOB_COLORS.length];
+      var col = (clampByte(color[0] * (1 - fog) + rgb[0] * fog) << 16) |
+                (clampByte(color[1] * (1 - fog) + rgb[1] * fog) << 8) |
+                clampByte(color[2] * (1 - fog) + rgb[2] * fog);
+      var x0 = ix - Math.floor((n - 1) / 2);
+      var y0 = iy - Math.floor((n - 1) / 2);
+      for (var yy = y0; yy < y0 + n; yy++) {
+        if (yy < 0 || yy >= ph) continue;
+        var row = yy * pw;
+        for (var xx = x0; xx < x0 + n; xx++) {
+          if (xx >= 0 && xx < pw) pixels[row + xx] = col;
+        }
+      }
+    }
   };
 
   // ------------------------------------------------------- ASCII style map

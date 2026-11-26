@@ -104,6 +104,10 @@ def main() -> int:
         world_failures.append("structure count differs")
     if [list(v) for v in js["skyIslands"]] != [list(v) for v in world.sky_islands]:
         world_failures.append("sky islands differ")
+    js_mobs = [[float(v) for v in m] for m in js["mobs"]]
+    py_mobs = [[float(v) for v in m] for m in world.mobs]
+    if js_mobs != py_mobs:
+        world_failures.append("mob homes differ")
     failures.extend(world_failures)
     spawn = tuple(round(v, 6) for v in js["spawn"])
     py_spawn = tuple(round(v, 6) for v in world.spawn)

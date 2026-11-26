@@ -32,6 +32,9 @@ _SUN_LEN = math.sqrt(sum(c * c for c in _SUN_DIR))
 _SUN_DIR = tuple(c / _SUN_LEN for c in _SUN_DIR)
 _SUN_COLOR = (255, 239, 196)
 
+# Creature colours: grazer green, boar brown, beetle blue.
+_MOB_COLORS = ((92, 196, 96), (176, 116, 66), (70, 150, 170))
+
 _FACE_IDS = {
     (1, 0, 0): 1, (-1, 0, 0): 2,
     (0, 1, 0): 3, (0, -1, 0): 4,
@@ -606,6 +609,7 @@ class RaycastRenderer:
     # ---------------------------------------------------------------- tracing
     def render(self, time_seconds: float = 0.0) -> list[int]:
         pixels = self.render_rows(range(0, self.pixel_height), time_seconds)
+        self.draw_mobs(pixels, time_seconds)
         return pixels
 
     def render_band(self, y_start: int, y_end: int,
@@ -716,3 +720,86 @@ class RaycastRenderer:
                        | clamp_byte(bl))
 
         return pixels
+
+    # ------------------------------------------------------------------ mobs
+    def draw_mobs(self, pixels: list[int], time_seconds: float) -> None:
+        """Draw wandering ground creatures over the finished terrain frame."""
+        mobs = self.world.mobs
+        if not mobs:
+            return
+        cam = self.camera
+        forward, right, up = cam.basis()
+        fx, fy, fz = forward
+        rx, ry, rz = right
+        ux, uy, uz = up
+        ox, oy, oz = cam.x, cam.y, cam.z
+        pw = self.width
+        ph = self.pixel_height
+        tan_h = math.tan(cam.fov * 0.5)
+        aspect = 1.0 if self.mode == MODE_HALF else 2.0
+        tan_v = tan_h * (ph / pw) * aspect
+        x_scale = pw * 0.5 / tan_h
+        y_scale = ph * 0.5 / tan_v
+        world = self.world
+        width = world.width
+        depth = world.depth
+        sea = world.sea_level
+        heights = world.height_map
+        colors = _MOB_COLORS
+        trace = self._trace
+        sky = self._sky
+        clamp_byte = _clamp_byte
+
+        for mob in mobs:
+            if len(mob) > 6 and mob[6] <= 0.0:
+                continue
+            angle = mob[4] + time_seconds * mob[3]
+            ex = mob[0] + math.cos(angle) * mob[2]
+            ez = mob[1] + math.sin(angle * 0.83) * mob[2] * 0.72
+            gx = int(ex)
+            gz = int(ez)
+            if gx < 0 or gx >= width or gz < 0 or gz >= depth:
+                continue
+            ground = heights[gx + width * gz]
+            if ground <= sea + 1:
+                continue
+            ey = ground + 0.85
+            vx = ex - ox
+            vy = ey - oy
+            vz = ez - oz
+            depth_ = vx * fx + vy * fy + vz * fz
+            if depth_ < 1.0:
+                continue
+            ix = int(pw * 0.5 + (vx * rx + vy * ry + vz * rz)
+                     / depth_ * x_scale)
+            iy = int(ph * 0.5 - (vx * ux + vy * uy + vz * uz)
+                     / depth_ * y_scale)
+            if ix < 0 or ix >= pw or iy < 0 or iy >= ph:
+                continue
+            length = math.sqrt(vx * vx + vy * vy + vz * vz)
+            if length < 0.001 or length > 90.0:
+                continue
+            rdx = vx / length
+            rdy = vy / length
+            rdz = vz / length
+            hit = trace(ox, oy, oz, rdx, rdy, rdz)
+            if hit is not None and hit[7] < length - 0.7:
+                continue
+
+            size = 0.40 * x_scale / depth_
+            n = 1 if size < 1.6 else 2
+            fog = 1.0 - math.exp(-(length / FOG_DISTANCE) ** 2)
+            sr, sg, sb = sky(rdx, rdy, rdz)
+            color = colors[int(mob[5]) % len(colors)]
+            packed = (clamp_byte(color[0] * (1.0 - fog) + sr * fog) << 16
+                      | clamp_byte(color[1] * (1.0 - fog) + sg * fog) << 8
+                      | clamp_byte(color[2] * (1.0 - fog) + sb * fog))
+            x0 = ix - (n - 1) // 2
+            y0 = iy - (n - 1) // 2
+            for yy in range(y0, y0 + n):
+                if yy < 0 or yy >= ph:
+                    continue
+                row = yy * pw
+                for xx in range(x0, x0 + n):
+                    if 0 <= xx < pw:
+                        pixels[row + xx] = packed

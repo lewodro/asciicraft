@@ -211,7 +211,7 @@ class World:
         "seed", "width", "depth", "height", "sea_level",
         "grid", "height_map", "chunks", "spawn", "generation_time",
         "macro", "macro_dims", "macro_size", "macro_top", "timings",
-        "biomes", "structures", "sky_islands",
+        "biomes", "structures", "sky_islands", "mobs",
     )
 
     def __init__(self, seed: int,
@@ -236,6 +236,7 @@ class World:
         self.biomes = bytearray(width * depth)
         self.structures: list[tuple[int, int, str]] = []
         self.sky_islands: list[tuple[int, int, int, int, int]] = []
+        self.mobs: list[list[float]] = []
 
     # ------------------------------------------------------------------ access
     def index(self, x: int, y: int, z: int) -> int:
@@ -474,6 +475,13 @@ class World:
         self.timings["sky"] = time.perf_counter() - mark
         mark = time.perf_counter()
 
+        # 5c. Wandering surface creatures.  Their homes are deterministic and
+        #     their positions are a pure function of time, so both engines can
+        #     draw the same herd without syncing entity state.
+        self._place_mobs()
+        self.timings["mobs"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
         # 6. Build the coarse occupancy and sky-top pyramids used to skip
         #    empty air in the DDA.  Chunks are built on demand by chunk_at().
         self._build_macro()
@@ -599,6 +607,40 @@ class World:
             paint(x, z, y, rx, rz, thickness)
             if rx >= 8 and rng.random() < 0.65:
                 grow_tree(x, z, y + 2)
+
+    def _place_mobs(self) -> None:
+        """Scatter deterministic surface creatures on flat, dry ground.
+
+        Each entry is [home_x, home_z, wander_radius, speed, phase, kind,
+        alive].  Positions are recomputed from time, so no entity state has to
+        be replicated between the Python and browser builds.
+        """
+        width, depth, height = self.width, self.depth, self.height
+        heights = self.height_map
+        sea = self.sea_level
+        target = max(12, (width * depth) // 6000)
+        mobs = self.mobs
+        for attempt in range(target * 3):
+            if len(mobs) >= target:
+                break
+            x = 24 + ((attempt * 7919 + 104729) % (width - 48))
+            z = 24 + ((attempt * 6271 + 8191) % (depth - 48))
+            h = heights[x + width * z]
+            if h <= sea + 1 or h >= height - 7:
+                continue
+            flat = True
+            for ox, oz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
+                if abs(heights[(x + ox) + width * (z + oz)] - h) > 3:
+                    flat = False
+                    break
+            if not flat:
+                continue
+            kind = attempt % 3
+            radius = float(2 + (attempt % 4))
+            speed = 0.12 + (attempt % 5) * 0.04
+            phase = (attempt * 1.7) % 6.283185307179586
+            mobs.append([float(x), float(z), radius, speed, phase,
+                         float(kind), 1.0])
 
     def _place_structures(self, rng: random.Random) -> None:
         """Scatter a handful of cabins and ruins on buildable ground."""
