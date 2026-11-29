@@ -6,3 +6,4 @@
 - Chunk construction moved from startup to an on-demand World.chunk_at call.
 - Macro occupancy and sky-top maps now share one top-down byte-slice pass.
 - A fixed sky island near the map centre gives the spawn vista something to look up at.
+- Seed-driven sky islands are clamped to the small-world bounds used by tests.
