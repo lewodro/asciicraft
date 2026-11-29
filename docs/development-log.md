@@ -12,3 +12,4 @@
 - Creature homes are deterministic functions of the seed rather than RNG state.
 - Creatures wander on time-driven circuits and render parent-side after terrain.
 - E attacks the nearest creature within five metres with a 0.28 s cooldown.
+- Sprinting moved from E to Shift so E stays the single interaction key.
