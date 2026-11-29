@@ -10,3 +10,4 @@
 - Grass colour mixes per-voxel grain with six-voxel low-frequency patches.
 - A colour test samples 6000 grass tops and fails if the palette goes flat.
 - Creature homes are deterministic functions of the seed rather than RNG state.
+- Creatures wander on time-driven circuits and render parent-side after terrain.
