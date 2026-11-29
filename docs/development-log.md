@@ -17,3 +17,4 @@
 - Chest placement uses the same scatter hash in Python and JavaScript.
 - Two linked stair shafts near spawn provide a surface and two cave levels.
 - Stair portals are placed after all carving so no shaft can erase a stair block.
+- Desktop clicks attack, interact, or step, and ignore touch pointers.
