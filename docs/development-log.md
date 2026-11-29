@@ -27,3 +27,4 @@
 - Headless DOM tests drive keyboard, click, joystick and action-button paths.
 - Small-world PTY tests confirm mode cycling and camera movement still work.
 - Benchmarks were measured with six forked workers at 160 x 48 character cells.
+- The live Pages URL was checked after push to confirm the new build was served.
