@@ -4,3 +4,4 @@
 
 - World grid grew to 1536 x 384 x 96 while keeping the original biome and cave density.
 - Chunk construction moved from startup to an on-demand World.chunk_at call.
+- Macro occupancy and sky-top maps now share one top-down byte-slice pass.
