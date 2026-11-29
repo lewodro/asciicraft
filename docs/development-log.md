@@ -21,3 +21,4 @@
 - Touch controls are limited to a joystick and one action button.
 - Mobile controls stay hidden behind a coarse-pointer media query.
 - Web parity now compares islands, mobs, chests and stair portals.
+- README captures and performance numbers were regenerated from the expanded world.
