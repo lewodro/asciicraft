@@ -22,3 +22,4 @@
 - Mobile controls stay hidden behind a coarse-pointer media query.
 - Web parity now compares islands, mobs, chests and stair portals.
 - README captures and performance numbers were regenerated from the expanded world.
+- Web parity checks RNG output, grid hashes, island lists, mob homes, chests and stairs.
