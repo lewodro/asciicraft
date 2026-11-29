@@ -24,3 +24,4 @@
 - README captures and performance numbers were regenerated from the expanded world.
 - Web parity checks RNG output, grid hashes, island lists, mob homes, chests and stairs.
 - Terminal regressions exercise E attack priority, range, cooldown and Shift sprint.
+- Headless DOM tests drive keyboard, click, joystick and action-button paths.
