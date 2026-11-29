@@ -19,3 +19,4 @@
 - Stair portals are placed after all carving so no shaft can erase a stair block.
 - Desktop clicks attack, interact, or step, and ignore touch pointers.
 - Touch controls are limited to a joystick and one action button.
+- Mobile controls stay hidden behind a coarse-pointer media query.
