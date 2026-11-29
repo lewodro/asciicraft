@@ -11,3 +11,4 @@
 - A colour test samples 6000 grass tops and fails if the palette goes flat.
 - Creature homes are deterministic functions of the seed rather than RNG state.
 - Creatures wander on time-driven circuits and render parent-side after terrain.
+- E attacks the nearest creature within five metres with a 0.28 s cooldown.
