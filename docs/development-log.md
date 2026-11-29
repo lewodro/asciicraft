@@ -8,3 +8,4 @@
 - A fixed sky island near the map centre gives the spawn vista something to look up at.
 - Seed-driven sky islands are clamped to the small-world bounds used by tests.
 - Grass colour mixes per-voxel grain with six-voxel low-frequency patches.
+- A colour test samples 6000 grass tops and fails if the palette goes flat.
