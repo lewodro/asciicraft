@@ -15,3 +15,4 @@
 - Sprinting moved from E to Shift so E stays the single interaction key.
 - Chests sit only on cave floors with headroom and a clear side approach.
 - Chest placement uses the same scatter hash in Python and JavaScript.
+- Two linked stair shafts near spawn provide a surface and two cave levels.
